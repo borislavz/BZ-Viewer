@@ -9,7 +9,6 @@ import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.graphics.Bitmap;
 import android.graphics.Matrix;
-import android.hardware.camera2.CameraCharacteristics;
 import android.net.wifi.WifiManager;
 import android.os.Binder;
 import android.os.Build;
@@ -22,6 +21,7 @@ import android.util.Size;
 
 import androidx.annotation.Nullable;
 import androidx.camera.camera2.interop.Camera2CameraInfo;
+import androidx.camera.camera2.interop.Camera2Interop;
 import androidx.camera.core.Camera;
 import androidx.camera.core.CameraInfo;
 import androidx.camera.core.CameraState;
@@ -49,7 +49,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CopyOnWriteArraySet;
@@ -68,6 +67,7 @@ public class StreamService extends LifecycleService {
     private static final int NOTIFICATION_ID = 1;
     private static final long MIN_FRAME_INTERVAL_MS = 66; // about 15 frames per second
     private static final int JPEG_QUALITY = 70;
+    private static final int MAX_PHYSICAL_FAILURES = 2;
 
     public interface Listener {
         /** Always called on the main thread. */
@@ -87,6 +87,9 @@ public class StreamService extends LifecycleService {
     private final Set<Listener> listeners = new CopyOnWriteArraySet<>();
     private final Handler main = new Handler(Looper.getMainLooper());
     private final List<CameraOption> cameras = new CopyOnWriteArrayList<>();
+    private volatile List<LensCatalog.Lens> lenses = new ArrayList<>();
+    /** Failed attempts to run the chosen physical lens; after too many the logical camera is used. */
+    private int physicalLensFailures;
 
     private ExecutorService analysisExecutor;
     private CameraServer server;
@@ -165,7 +168,7 @@ public class StreamService extends LifecycleService {
         return error;
     }
 
-    /** Every camera the phone offers, in the order CameraX reports them. */
+    /** Every camera and lens the phone offers, each logical camera followed by its physical lenses. */
     public List<CameraOption> getCameraOptions() {
         return new ArrayList<>(cameras);
     }
@@ -182,6 +185,7 @@ public class StreamService extends LifecycleService {
             return;
         }
         selectedId = id;
+        physicalLensFailures = 0;
         Config.setSelectedCamera(this, id);
         if (streaming && provider != null) {
             bindUseCases();
@@ -270,6 +274,7 @@ public class StreamService extends LifecycleService {
             return;
         }
         error = null;
+        physicalLensFailures = 0;
         try {
             ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(),
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA);
@@ -371,45 +376,51 @@ public class StreamService extends LifecycleService {
         }, ContextCompat.getMainExecutor(this));
     }
 
-    /** Reads the list of cameras from CameraX. Must run on the main thread. */
+    /**
+     * Reads the list of cameras and lenses. CameraX supplies the logical cameras; the lens
+     * catalog adds the physical lenses (ultra-wide, telephoto, macro...) behind them.
+     * Must run on the main thread.
+     */
     private void loadCameras() {
         cameras.clear();
+        lenses = new ArrayList<>();
         if (provider == null) {
             return;
         }
+        List<String> logicalIds = new ArrayList<>();
         for (CameraInfo info : provider.getAvailableCameraInfos()) {
-            Camera2CameraInfo c2 = Camera2CameraInfo.from(info);
-            String id = c2.getCameraId();
-            Integer facing = c2.getCameraCharacteristic(CameraCharacteristics.LENS_FACING);
-            float[] focal = c2.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
-            cameras.add(new CameraOption(id, labelFor(id, facing, focal)));
+            logicalIds.add(Camera2CameraInfo.from(info).getCameraId());
+        }
+        List<LensCatalog.Lens> found;
+        try {
+            found = LensCatalog.build(this, logicalIds);
+        } catch (RuntimeException e) {
+            found = new ArrayList<>();
+            for (String id : logicalIds) {
+                found.add(new LensCatalog.Lens(id, id, null, "Camera (id " + id + ")"));
+            }
+        }
+        lenses = found;
+        for (LensCatalog.Lens lens : found) {
+            cameras.add(new CameraOption(lens.id, lens.label));
         }
     }
 
-    private static String labelFor(String id, Integer facing, float[] focal) {
-        String side;
-        if (facing != null && facing == CameraCharacteristics.LENS_FACING_FRONT) {
-            side = "Front";
-        } else if (facing != null && facing == CameraCharacteristics.LENS_FACING_EXTERNAL) {
-            side = "External";
-        } else {
-            side = "Back";
+    @Nullable
+    private LensCatalog.Lens findLens(@Nullable String id) {
+        if (id == null) {
+            return null;
         }
-        StringBuilder sb = new StringBuilder(side);
-        if (focal != null && focal.length > 0) {
-            sb.append(String.format(Locale.US, ", %.1f mm", focal[0]));
+        for (LensCatalog.Lens lens : lenses) {
+            if (lens.id.equals(id)) {
+                return lens;
+            }
         }
-        sb.append(" (id ").append(id).append(')');
-        return sb.toString();
+        return null;
     }
 
     private boolean hasCamera(String id) {
-        for (CameraOption c : cameras) {
-            if (c.id.equals(id)) {
-                return true;
-            }
-        }
-        return false;
+        return findLens(id) != null;
     }
 
     private static CameraSelector selectorFor(@Nullable String id) {
@@ -432,22 +443,26 @@ public class StreamService extends LifecycleService {
     private void bindUseCases() {
         try {
             provider.unbindAll();
-            String wanted = selectedId;
-            if (wanted != null && !hasCamera(wanted)) {
-                wanted = null; // saved camera is gone (e.g. unplugged); fall back to default
+            LensCatalog.Lens wanted = findLens(selectedId);
+            if (wanted != null && wanted.physicalId != null && physicalLensFailures >= MAX_PHYSICAL_FAILURES) {
+                wanted = findLens(wanted.logicalId);
             }
-            ImageAnalysis analysis = new ImageAnalysis.Builder()
+            ImageAnalysis.Builder builder = new ImageAnalysis.Builder()
                     .setResolutionSelector(new ResolutionSelector.Builder()
                             .setResolutionStrategy(new ResolutionStrategy(new Size(1280, 720),
                                     ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))
                             .build())
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                    .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888)
-                    .build();
+                    .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888);
+            if (wanted != null && wanted.physicalId != null) {
+                new Camera2Interop.Extender<>(builder).setPhysicalCameraId(wanted.physicalId);
+            }
+            ImageAnalysis analysis = builder.build();
             analysis.setAnalyzer(analysisExecutor, this::analyze);
-            camera = provider.bindToLifecycle(this, selectorFor(wanted), analysis);
+            camera = provider.bindToLifecycle(this,
+                    selectorFor(wanted == null ? null : wanted.logicalId), analysis);
             CameraInfo info = camera.getCameraInfo();
-            activeId = Camera2CameraInfo.from(info).getCameraId();
+            activeId = wanted != null ? wanted.id : Camera2CameraInfo.from(info).getCameraId();
             hasTorch = info.hasFlashUnit();
             torchOn = false;
             error = null;
@@ -459,6 +474,12 @@ public class StreamService extends LifecycleService {
             cameraState.observe(this, cameraStateObserver);
             notifyStatus();
         } catch (Exception e) {
+            LensCatalog.Lens failed = findLens(selectedId);
+            if (failed != null && failed.physicalId != null && physicalLensFailures < MAX_PHYSICAL_FAILURES) {
+                physicalLensFailures = MAX_PHYSICAL_FAILURES;
+                bindUseCases();
+                return;
+            }
             activeId = null;
             setError("Cannot start camera: " + e.getMessage());
         }
@@ -472,6 +493,10 @@ public class StreamService extends LifecycleService {
 
     private final Observer<CameraState> cameraStateObserver = state -> {
         if (streaming && state != null && state.getError() != null) {
+            LensCatalog.Lens active = findLens(activeId);
+            if (active != null && active.physicalId != null) {
+                physicalLensFailures++;
+            }
             main.removeCallbacks(rebindRunnable);
             main.postDelayed(rebindRunnable, 2000);
         }

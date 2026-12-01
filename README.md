@@ -46,7 +46,8 @@ How it behaves:
 * Live video from the camera phone to the viewer phone
 * QR code pairing (or manual address entry)
 * Camera keeps streaming with the screen off (foreground service)
-* Remote controls from the viewer: switch front/back camera, flashlight
+* Remote controls from the viewer: choose the camera or lens, flashlight
+* Every lens is offered, not only front/back: on phones with several rear sensors (for example Pixel, Samsung) the camera list shows ultra-wide, wide, telephoto, macro and monochrome lenses with their zoom factor, plus an Auto entry that switches lens by zoom. Labels are worked out from the sensor data, so on some phones a lens may only be labelled by its focal length and id.
 
 ## Not yet implemented
 
