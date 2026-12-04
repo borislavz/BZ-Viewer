@@ -37,6 +37,16 @@ How it behaves:
 * While on remote, the viewer checks the local network every 15 s and switches back when you are home again.
 * The web viewer is served from one address, so it cannot switch by itself. It shows `LOCAL` or `REMOTE` according to the address it was opened on; the camera screen lists both web links ("Same Wi-Fi" and "Remote"), and the remote one needs Tailscale on that device.
 
+### Keeping Tailscale connected on the camera phone
+
+If remote viewing stops while the home Wi-Fi still works, Tailscale has usually been stopped by Android. On the camera phone:
+
+* Tailscale: Settings > Disable key expiry for this device in the Tailscale admin console (Machines page), otherwise it signs out after 180 days.
+* Android Settings > Network > VPN > Tailscale > turn on **Always-on VPN** (leave "Block connections without VPN" off).
+* Android Settings > Apps > Tailscale > Battery > **Unrestricted** (Samsung: Battery > Background usage limits > Never sleeping apps; some phones call it "Always allow").
+* Same battery setting for BZ View Camera, and keep the phone on its charger.
+
+The camera app watches for this: once Tailscale has worked on the phone, losing it for about a minute raises a "Remote access lost" notification (with Open and Reconnect actions), shows it in the streaming notification, and asks Tailscale to reconnect (at most 6 tries, 5 minutes apart). It cannot fix an expired key or a Tailscale that Android force-stopped; open Tailscale once to recover.
 ## Tapo cameras
 
 `tapo-web/` is a separate local-network web viewer for Tapo cameras (C210, C120 and others). See `tapo-web/README.md`.

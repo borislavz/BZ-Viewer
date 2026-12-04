@@ -18,8 +18,8 @@ android {
         applicationId = "com.borislav007.bzview.camera"
         minSdk = 24
         targetSdk = 36
-        versionCode = 9
-        versionName = "1.0.8"
+        versionCode = 10
+        versionName = "1.0.9"
     }
 
     sourceSets {

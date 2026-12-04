@@ -12,6 +12,16 @@ final class Config {
     private static final String KEY_TOKEN = "token";
     private static final String KEY_CAMERA = "camera_id";
     private static final String KEY_ASKED_BATTERY = "asked_battery_exemption";
+    private static final String KEY_REMOTE_SEEN = "remote_seen";
+
+    /** True once this phone has been reachable over Tailscale, so losing it is worth an alert. */
+    static synchronized boolean remoteSeen(Context context) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_REMOTE_SEEN, false);
+    }
+
+    static synchronized void markRemoteSeen(Context context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_REMOTE_SEEN, true).apply();
+    }
 
     static synchronized boolean askedBatteryExemption(Context context) {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ASKED_BATTERY, false);

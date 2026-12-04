@@ -231,6 +231,12 @@ public class CameraActivity extends AppCompatActivity implements StreamService.L
 
     /** Opens the Tailscale listing in the Play Store, or its download page when no store is available. */
     private void openTailscaleInstall() {
+        Intent installed = TailscaleLink.launchIntent(this);
+        if (installed != null) {
+            TailscaleLink.requestConnect(this);
+            startActivity(installed);
+            return;
+        }
         Intent store = new Intent(Intent.ACTION_VIEW,
                 Uri.parse("https://play.google.com/store/apps/details?id=" + TAILSCALE_PACKAGE));
         try {
@@ -313,9 +319,11 @@ public class CameraActivity extends AppCompatActivity implements StreamService.L
         }
         String remote = streaming ? s.getRemoteHost() : null;
         if (streaming) {
+            boolean tailscaleInstalled = remote == null && TailscaleLink.isInstalled(this);
             setTextIfChanged(remoteText, remote != null ? getString(R.string.remote_on, remote)
-                    : getString(R.string.remote_off));
+                    : getString(tailscaleInstalled ? R.string.remote_down : R.string.remote_off));
             remoteText.setVisibility(View.VISIBLE);
+            tailscaleButton.setText(tailscaleInstalled ? R.string.open_tailscale : R.string.get_tailscale);
             tailscaleButton.setVisibility(remote != null ? View.GONE : View.VISIBLE);
         } else {
             remoteText.setVisibility(View.GONE);

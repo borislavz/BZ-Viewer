@@ -68,6 +68,9 @@ public class StreamService extends LifecycleService {
     private static final long MIN_FRAME_INTERVAL_MS = 66; // about 15 frames per second
     private static final int JPEG_QUALITY = 70;
     private static final int MAX_PHYSICAL_FAILURES = 2;
+    private static final String ALERT_CHANNEL_ID = "remote_alert";
+    private static final int ALERT_NOTIFICATION_ID = 2;
+    private static final long REMOTE_CHECK_INTERVAL_MS = 30_000;
 
     public interface Listener {
         /** Always called on the main thread. */
@@ -90,6 +93,7 @@ public class StreamService extends LifecycleService {
     private volatile List<LensCatalog.Lens> lenses = new ArrayList<>();
     /** Failed attempts to run the chosen physical lens; after too many the logical camera is used. */
     private int physicalLensFailures;
+    private final RemoteWatch remoteWatch = new RemoteWatch();
 
     private ExecutorService analysisExecutor;
     private CameraServer server;
@@ -320,12 +324,18 @@ public class StreamService extends LifecycleService {
         analysisExecutor = Executors.newSingleThreadExecutor();
         updateNotification();
         bindCamera();
+        remoteWatch.reset();
+        main.removeCallbacks(remoteWatchTick);
+        main.postDelayed(remoteWatchTick, REMOTE_CHECK_INTERVAL_MS);
         notifyStatus();
     }
 
     private void stopStreaming() {
         boolean wasStreaming = streaming;
         streaming = false;
+        main.removeCallbacks(remoteWatchTick);
+        remoteWatch.reset();
+        cancelRemoteAlert();
         if (server != null) {
             server.stop();
             server = null;
@@ -628,10 +638,75 @@ public class StreamService extends LifecycleService {
 
     private void createChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            NotificationChannel channel = new NotificationChannel(
-                    CHANNEL_ID, getString(R.string.notification_channel), NotificationManager.IMPORTANCE_LOW);
-            ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).createNotificationChannel(channel);
+            NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            nm.createNotificationChannel(new NotificationChannel(
+                    CHANNEL_ID, getString(R.string.notification_channel), NotificationManager.IMPORTANCE_LOW));
+            nm.createNotificationChannel(new NotificationChannel(
+                    ALERT_CHANNEL_ID, getString(R.string.alert_channel), NotificationManager.IMPORTANCE_HIGH));
         }
+    }
+
+    // ---------------------------------------------------------------- remote access watchdog
+
+    /** True while Tailscale had been working but is now disconnected. */
+    public boolean isRemoteLost() {
+        return remoteWatch.isLost();
+    }
+
+    private final Runnable remoteWatchTick = new Runnable() {
+        @Override
+        public void run() {
+            if (!streaming) {
+                return;
+            }
+            boolean up = NetUtil.vpnIpv4() != null;
+            if (up) {
+                Config.markRemoteSeen(StreamService.this);
+            }
+            boolean armed = Config.remoteSeen(StreamService.this) && TailscaleLink.isInstalled(StreamService.this);
+            RemoteWatch.Result result = remoteWatch.check(up, armed, SystemClock.elapsedRealtime());
+            if (result.reconnect) {
+                TailscaleLink.requestConnect(StreamService.this);
+            }
+            if (result.changed) {
+                if (remoteWatch.isLost()) {
+                    showRemoteAlert();
+                } else {
+                    cancelRemoteAlert();
+                }
+                updateNotification();
+                notifyStatus();
+            }
+            main.postDelayed(this, REMOTE_CHECK_INTERVAL_MS);
+        }
+    };
+
+    private void showRemoteAlert() {
+        Intent target = TailscaleLink.launchIntent(this);
+        PendingIntent open = target != null
+                ? PendingIntent.getActivity(this, 2, target,
+                        PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)
+                : PendingIntent.getActivity(this, 0,
+                        new Intent(this, CameraActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                        PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        PendingIntent reconnect = PendingIntent.getBroadcast(this, 3, TailscaleLink.connectIntent(),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Notification alert = new NotificationCompat.Builder(this, ALERT_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_stat_camera)
+                .setContentTitle(getString(R.string.alert_title))
+                .setContentText(getString(R.string.alert_text))
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(getString(R.string.alert_text)))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_ERROR)
+                .setAutoCancel(true)
+                .setContentIntent(open)
+                .addAction(0, getString(R.string.reconnect), reconnect)
+                .build();
+        ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).notify(ALERT_NOTIFICATION_ID, alert);
+    }
+
+    private void cancelRemoteAlert() {
+        ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).cancel(ALERT_NOTIFICATION_ID);
     }
 
     private Notification buildNotification() {
@@ -641,7 +716,8 @@ public class StreamService extends LifecycleService {
         PendingIntent stop = PendingIntent.getService(this, 1,
                 new Intent(this, StreamService.class).setAction(ACTION_STOP),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        String text = getString(R.string.notification_text, viewerCount);
+        String text = getString(remoteWatch.isLost()
+                ? R.string.notification_text_remote_down : R.string.notification_text, viewerCount);
         return new NotificationCompat.Builder(this, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_camera)
                 .setContentTitle(getString(R.string.notification_title))
