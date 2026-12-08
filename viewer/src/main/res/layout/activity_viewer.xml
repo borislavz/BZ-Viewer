@@ -144,6 +144,11 @@
                 android:id="@+id/disconnectButton"
                 style="@style/ControlButton"
                 android:text="@string/forget" />
+
+            <Button
+                android:id="@+id/tailscaleButton"
+                style="@style/ControlButton"
+                android:text="@string/get_tailscale" />
         </LinearLayout>
 
         <LinearLayout
@@ -162,33 +167,19 @@
                 android:text="@string/bright" />
 
             <Button
+                android:id="@+id/motionButton"
+                style="@style/ControlButton"
+                android:text="@string/motion_off" />
+
+            <Button
                 android:id="@+id/fullscreenButton"
                 style="@style/ControlButton"
                 android:text="@string/fullscreen" />
 
             <Button
                 android:id="@+id/exitButton"
-                style="@style/ControlButton"
+                style="@style/ControlButton.Exit"
                 android:text="@string/exit" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/motionButton"
-                style="@style/ControlButton"
-                android:text="@string/motion_off" />
-
-            <Button
-                android:id="@+id/tailscaleButton"
-                style="@style/ControlButton.Small"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/get_tailscale" />
         </LinearLayout>
     </LinearLayout>
 </FrameLayout>
