@@ -22,10 +22,12 @@
     transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 5px 14px;
     border-radius: 999px; background: rgba(0, 0, 0, .8); white-space: nowrap; pointer-events: none;
     font: 700 15px/1.2 ui-monospace, Consolas, Menlo, monospace; }
-  #badge i { width: 10px; height: 10px; border-radius: 50%; background: #888; display: inline-block; }
-  #badge.live i { background: #4caf50; }
-  #badge.wait i { background: #ffb300; }
-  #badge.stalled i { background: #f44336; }
+  #badge i { width: 10px; height: 10px; border-radius: 50%; background: #ff9800; display: inline-block; }
+  #badge.rok i { background: #4caf50; }
+  #badgeText { color: #fff; }
+  #badge.live #badgeText { color: #4caf50; }
+  #badge.wait #badgeText { color: #ffb300; }
+  #badge.stalled #badgeText { color: #f44336; }
   #badgeVer { margin-left: 6px; font-size: 12px; font-weight: 400; opacity: .7; }
   #badgeRemote { font-weight: bold; }
   #badgeRemote.ready { color: #4caf50; }
@@ -178,6 +180,7 @@
       cls = 'stalled';
       text = 'NO VIDEO ' + Math.floor((t - (haveFrame ? st.lastFrameAt : st.connectedAt)) / 1000) + 's';
     }
+    if (viaRemote() || st.remoteState === 'ready') { cls += ' rok'; }
     if (badge.className !== cls) { badge.className = cls; }
     if (badgeText.textContent !== text) { badgeText.textContent = text; }
     if (badgeRemote.textContent !== note) { badgeRemote.textContent = note; }

@@ -499,6 +499,7 @@ namespace BZView.Viewer
             long now = clock.ElapsedMilliseconds;
             bool haveFrame = connected && lastFrameArrivalMs > 0 && lastFrameArrivalMs >= connectedAtMs;
             string text;
+            string note = null;
             Color color;
             if (!connected)
             {
@@ -516,15 +517,15 @@ namespace BZView.Viewer
                 {
                     if (remoteState == "ready")
                     {
-                        text += "  \u00B7  remote ready";
+                        note = "\u00B7  remote ready";
                     }
                     else if (remoteState == "down")
                     {
-                        text += "  \u00B7  remote down";
+                        note = "\u00B7  remote down";
                     }
                     else if (remoteState == "assist")
                     {
-                        text += "  \u00B7  remote needs help";
+                        note = "\u00B7  remote needs help";
                     }
                 }
             }
@@ -540,7 +541,8 @@ namespace BZView.Viewer
                 text = "NO VIDEO " + ((now - stalledSince) / 1000) + "s";
             }
             view.SetBadge(text, color);
-            view.SetBadgeExtras(TailscaleRunning(), VersionLabel());
+            bool remotePossible = TailscaleRunning() && ((connected && viaRemote) || remoteState == "ready");
+            view.SetBadgeExtras(remotePossible, VersionLabel(), note);
         }
 
         /// <summary>True while this PC has an address on the Tailscale adapter (100.64.0.0/10).</summary>

@@ -37,6 +37,7 @@ namespace BZView.Viewer
         private Font versionFont;
         private bool tailscaleUp;
         private string versionText;
+        private string badgeNote;
         private Font messageFont;
         private Font toastFont;
 
@@ -101,15 +102,19 @@ namespace BZView.Viewer
             get { return scale > 1.001f; }
         }
 
-        /// <summary>Tailscale dot (blue when running, red when not) at the left edge and the version at the right edge of the badge.</summary>
-        public void SetBadgeExtras(bool tailscaleRunning, string version)
+        /// <summary>
+        /// Remote-access dot (green when remote viewing is possible, orange when not) at the left edge,
+        /// an optional white note after the status text, and the version at the right edge of the badge.
+        /// </summary>
+        public void SetBadgeExtras(bool remotePossible, string version, string note)
         {
-            if (tailscaleRunning == tailscaleUp && version == versionText)
+            if (remotePossible == tailscaleUp && version == versionText && note == badgeNote)
             {
                 return;
             }
-            tailscaleUp = tailscaleRunning;
+            tailscaleUp = remotePossible;
             versionText = version;
+            badgeNote = note;
             Invalidate();
         }
 
@@ -429,7 +434,10 @@ namespace BZView.Viewer
             }
             SizeF ver = string.IsNullOrEmpty(versionText) ? SizeF.Empty
                     : g.MeasureString(versionText, versionFont, PointF.Empty, StringFormat.GenericTypographic);
-            float boxW = padX + dot + gap + dot + gap + text.Width + (ver.Width > 0 ? gap * 2f + ver.Width : 0f) + padX;
+            SizeF note = string.IsNullOrEmpty(badgeNote) ? SizeF.Empty
+                    : g.MeasureString(badgeNote, badgeFont, PointF.Empty, StringFormat.GenericTypographic);
+            float noteW = note.Width > 0 ? gap * 2f + note.Width : 0f;
+            float boxW = padX + dot + gap + text.Width + noteW + (ver.Width > 0 ? gap * 2f + ver.Width : 0f) + padX;
             float boxH = Math.Max(text.Height, dot) + padY * 2f;
             float boxX = (Width - boxW) / 2f;
             float boxY = 8f * k;
@@ -439,17 +447,21 @@ namespace BZView.Viewer
             {
                 g.FillPath(back, path);
             }
-            using (Brush tsBrush = new SolidBrush(tailscaleUp ? Color.FromArgb(33, 150, 243) : Color.FromArgb(244, 67, 54)))
+            using (Brush tsBrush = new SolidBrush(tailscaleUp ? Color.FromArgb(76, 175, 80) : Color.FromArgb(255, 152, 0)))
             {
                 g.FillEllipse(tsBrush, boxX + padX, boxY + (boxH - dot) / 2f, dot, dot);
             }
-            float liveX = boxX + padX + dot + gap;
-            using (Brush dotBrush = new SolidBrush(badgeColor))
+            float textX = boxX + padX + dot + gap;
+            using (Brush textBrush = new SolidBrush(badgeColor))
             {
-                g.FillEllipse(dotBrush, liveX, boxY + (boxH - dot) / 2f, dot, dot);
+                g.DrawString(badgeText, badgeFont, textBrush,
+                        textX, boxY + (boxH - text.Height) / 2f, StringFormat.GenericTypographic);
             }
-            g.DrawString(badgeText, badgeFont, Brushes.White,
-                    liveX + dot + gap, boxY + (boxH - text.Height) / 2f, StringFormat.GenericTypographic);
+            if (note.Width > 0)
+            {
+                g.DrawString(badgeNote, badgeFont, Brushes.White,
+                        textX + text.Width + gap * 2f, boxY + (boxH - note.Height) / 2f, StringFormat.GenericTypographic);
+            }
             if (ver.Width > 0)
             {
                 using (Brush verBrush = new SolidBrush(Color.FromArgb(179, 255, 255, 255)))

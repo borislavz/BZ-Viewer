@@ -68,7 +68,7 @@ public class ViewerActivity extends AppCompatActivity {
     private static final int COLOR_LIVE = 0xFF4CAF50;
     private static final int COLOR_WAIT = 0xFFFFB300;
     private static final int COLOR_STALLED = 0xFFF44336;
-    private static final int COLOR_TAILSCALE_UP = 0xFF2196F3;
+    private static final int COLOR_REMOTE_OFF = 0xFFFF9800;
     /** After asking Tailscale to connect at start-up, wait this long before telling the user it did not. */
     private static final long TAILSCALE_CHECK_MS = 8000;
 
@@ -477,8 +477,8 @@ public class ViewerActivity extends AppCompatActivity {
 
     /**
      * Shows whether the stream is alive. The badge is not part of the zoomed picture, so it is
-     * always visible: green with the camera's capture time while frames arrive, amber while
-     * connecting, red when no frame has arrived for a few seconds.
+     * always visible: the text is green with the camera's capture time while frames arrive, amber
+     * while connecting, red when no frame has arrived for a few seconds.
      */
     private void updateLiveBadge() {
         updateTailscaleDot();
@@ -534,8 +534,8 @@ public class ViewerActivity extends AppCompatActivity {
             return;
         }
         shownBadge = key;
-        SpannableStringBuilder sb = new SpannableStringBuilder("\u25CF ").append(text);
-        sb.setSpan(new ForegroundColorSpan(color), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        SpannableStringBuilder sb = new SpannableStringBuilder(text);
+        sb.setSpan(new ForegroundColorSpan(color), 0, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         if (remoteNote != null) {
             sb.append("  \u00B7  ");
             int start = sb.length();
@@ -546,19 +546,34 @@ public class ViewerActivity extends AppCompatActivity {
         liveBadge.setText(sb);
     }
 
-    /** Blue while Tailscale is running on this phone, red when it is not. */
+    /**
+     * Remote viewing is possible when Tailscale runs on this phone and the camera phone is
+     * reachable that way: we are already on the remote route, or the camera reports it is ready.
+     */
+    private boolean remotePossible() {
+        if (!TailscaleLink.isRunning()) {
+            return false;
+        }
+        return (connected && viaRemote) || remoteStatus == RemoteStatus.READY;
+    }
+
+    /** Green when remote viewing is possible, orange when not. */
     private void updateTailscaleDot() {
-        int color = TailscaleLink.isRunning() ? COLOR_TAILSCALE_UP : COLOR_STALLED;
+        int color = remotePossible() ? COLOR_LIVE : COLOR_REMOTE_OFF;
         if (color != shownTailscaleColor) {
             shownTailscaleColor = color;
             tailscaleDot.setTextColor(color);
         }
     }
 
-    /** Tapping the dot asks Tailscale to connect and opens it, or opens its store page when missing. */
+    /** Tapping the orange dot asks Tailscale to connect and opens it, or opens its store page when missing. */
     private void onTailscaleDotClicked() {
+        if (remotePossible()) {
+            Toast.makeText(this, R.string.remote_possible_toast, Toast.LENGTH_SHORT).show();
+            return;
+        }
         if (TailscaleLink.isRunning()) {
-            Toast.makeText(this, R.string.tailscale_running_toast, Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.remote_not_ready_toast, Toast.LENGTH_LONG).show();
             return;
         }
         Intent launch = TailscaleLink.launchIntent(this);
