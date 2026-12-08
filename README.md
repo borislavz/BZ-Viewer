@@ -5,7 +5,7 @@ Turn two Android phones into a home camera system, similar to Alfred Camera.
 * **BZ View Camera** (`:camera`, `com.borislav007.bzview.camera`) runs on Phone 1. It streams live video and shows a pairing QR code.
 * **BZ View Viewer** (`:viewer`, `com.borislav007.bzview.viewer`) runs on Phone 2. It scans the QR code and shows the live video.
 * **BZ View Viewer for Windows** (`windows/`) is a PC viewer that connects by typing the camera's address, for computers without a camera. See [windows/README.md](windows/README.md).
-* **Web viewer** (`web/assets/viewer.html`) is a single page the camera phone serves itself. Open the web address shown on the camera phone (`http://<camera-ip>:8765/?t=<code>`) in any browser on the same Wi-Fi (Windows, Chrome OS, Mac, Linux, iPhone, Android). It has the same LIVE badge, zoom and pan (mouse wheel, pinch, double-tap), Bright, camera switch, light (flashlight), full screen and **Snapshot** (button or the `S` key; downloads the current frame as a JPEG). The camera app's **Share web link** button sends the address by any app.
+* **Web viewer** (`web/assets/viewer.html`) is a single page the camera phone serves itself. Open the web address shown on the camera phone (`http://<camera-ip>:8765/?t=<code>`) in any browser on the same Wi-Fi (Windows, Chrome OS, Mac, Linux, iPhone, Android). It has the same LIVE badge, zoom and pan (mouse wheel, pinch, double-tap), Bright, **Motion** highlight, camera switch, light (flashlight), full screen and **Snapshot** (button or the `S` key; downloads the current frame as a JPEG). The camera app's **Share web link** button sends the address by any app.
 * `:core` holds the shared code: pairing address format, the streaming server and client, QR generation, network helpers.
 
 ## How it works (version 1)
@@ -75,3 +75,5 @@ gradlew :camera:assembleDebug :viewer:assembleDebug
 ```
 
 APKs are written to `camera/build/outputs/apk/debug/` and `viewer/build/outputs/apk/debug/`.
+
+* **Motion highlight** (all three viewers: Android, Windows, web): the **Motion** button cycles Off, Low, Med and High. While watching, the viewer compares each picture with a quickly adapting background and draws a yellow frame around every area that moves (at most six, merged when they touch). Low only reacts to big, clearly visible movement; High also catches small or faint movement, and can flag grainy pictures in poor light. A sudden change of the whole picture (lights switched, camera moved) is not treated as motion, and a frame stays about half a second after the motion stops so it does not flicker. It is done entirely in the viewer, so nothing changes on the camera and it works over local and remote connections. The frame is drawn into the live picture, so it follows zoom, pan and Bright; snapshots stay the original camera frame without the highlight. The choice is remembered. Off by default.

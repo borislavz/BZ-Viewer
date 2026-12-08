@@ -4,7 +4,7 @@ using System.IO;
 
 namespace BZView.Viewer
 {
-    /// <summary>Remembers the last camera address and the brightness choice between runs.</summary>
+    /// <summary>Remembers the last camera address, the brightness choice and the motion highlight level between runs.</summary>
     internal static class Settings
     {
         private static string FilePath
@@ -20,11 +20,13 @@ namespace BZView.Viewer
 
         public static string Address { get; set; }
         public static bool Bright { get; set; }
+        public static int Motion { get; set; }
 
         public static void Load()
         {
             Address = null;
             Bright = false;
+            Motion = 0;
             try
             {
                 if (!File.Exists(FilePath))
@@ -48,6 +50,14 @@ namespace BZView.Viewer
                     {
                         Bright = value == "1";
                     }
+                    else if (key == "motion")
+                    {
+                        int level;
+                        if (int.TryParse(value, out level) && level >= 0 && level <= 3)
+                        {
+                            Motion = level;
+                        }
+                    }
                 }
             }
             catch (Exception)
@@ -68,6 +78,7 @@ namespace BZView.Viewer
                     lines.Add("address=" + Address);
                 }
                 lines.Add("bright=" + (Bright ? "1" : "0"));
+                lines.Add("motion=" + Motion);
                 File.WriteAllLines(path, lines.ToArray());
             }
             catch (Exception)

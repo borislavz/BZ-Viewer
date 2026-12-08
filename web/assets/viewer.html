@@ -82,6 +82,7 @@
     <button id="btnCamera" type="button" disabled>Camera</button>
     <button id="btnTorch" type="button" disabled>Light on</button>
     <button id="btnBright" type="button">Bright</button>
+    <button id="btnMotion" type="button">Motion: Off</button>
     <button id="btnSnap" type="button" disabled>Snapshot</button>
     <button id="btnFull" type="button">Full screen</button>
     <button id="btnTailscale" type="button" hidden>Get Tailscale</button>
@@ -305,6 +306,144 @@
 
   // ------------------------------------------------------------------ picture
 
+  // ------------------------------------------------------------------ motion highlight
+
+  /*
+   * Finds the moving areas of the picture and draws a frame around each. Each picture, reduced
+   * to a small grid of brightness values, is compared with a quickly adapting background; grid
+   * cells that changed enough are joined into regions. Same method as the Android and Windows
+   * viewers. Nothing is sent to the camera.
+   */
+  var MOTION_NAMES = ['Off', 'Low', 'Med', 'High'];
+  var MOTION_LEVELS = [null,
+    { delta: 40, perCell: 8, cells: 5 },
+    { delta: 26, perCell: 5, cells: 3 },
+    { delta: 18, perCell: 4, cells: 2 }];
+  var MOTION_CELL = 4, MOTION_RATE = 0.35, MOTION_GLOBAL = 0.55, MOTION_MAX = 6, MOTION_HOLD = 500;
+
+  var motionLevel = 0;
+  try { motionLevel = clamp(parseInt(localStorage.getItem('bzview.motion'), 10) || 0, 0, 3); } catch (e) { /* storage unavailable */ }
+  var motion = { bg: null, w: 0, h: 0, held: [], heldAt: 0, lastAt: 0 };
+  var motionScratch = [document.createElement('canvas'), document.createElement('canvas')];
+
+  function motionGrid(src) {
+    var w = src.width, h = src.height, cur = src, step = 0, c;
+    while (w / 2 >= 80) {       // halve repeatedly: one big jump would skip pixels and add noise
+      w = Math.floor(w / 2);
+      h = Math.max(1, Math.floor(h / 2));
+      c = motionScratch[step++ % 2];
+      c.width = w; c.height = h;
+      c.getContext('2d').drawImage(cur, 0, 0, w, h);
+      cur = c;
+    }
+    if (cur === src) {
+      c = motionScratch[0];
+      c.width = w; c.height = h;
+      c.getContext('2d').drawImage(src, 0, 0);
+      cur = c;
+    }
+    var data = cur.getContext('2d').getImageData(0, 0, w, h).data;
+    var luma = new Float32Array(w * h);
+    for (var i = 0, j = 0; i < luma.length; i++, j += 4) {
+      luma[i] = (data[j] * 77 + data[j + 1] * 150 + data[j + 2] * 29) / 256;
+    }
+    return { luma: luma, w: w, h: h };
+  }
+
+  function motionRegions(moving, cols, rows, minCells) {
+    var found = [], seen = new Uint8Array(moving.length), stack = new Int32Array(moving.length);
+    for (var start = 0; start < moving.length; start++) {
+      if (!moving[start] || seen[start]) { continue; }
+      var top = 0, cells = 0, minC = cols, minR = rows, maxC = -1, maxR = -1;
+      stack[top++] = start;
+      seen[start] = 1;
+      while (top > 0) {
+        var cell = stack[--top], c = cell % cols, r = (cell - c) / cols;
+        cells++;
+        minC = Math.min(minC, c); maxC = Math.max(maxC, c);
+        minR = Math.min(minR, r); maxR = Math.max(maxR, r);
+        for (var dr = -1; dr <= 1; dr++) {
+          for (var dc = -1; dc <= 1; dc++) {
+            var nc = c + dc, nr = r + dr;
+            if (nc < 0 || nr < 0 || nc >= cols || nr >= rows) { continue; }
+            var next = nr * cols + nc;
+            if (moving[next] && !seen[next]) { seen[next] = 1; stack[top++] = next; }
+          }
+        }
+      }
+      if (cells >= minCells) { found.push({ cells: cells, l: minC / cols, t: minR / rows, r: (maxC + 1) / cols, b: (maxR + 1) / rows }); }
+    }
+    found.sort(function (a, b) { return b.cells - a.cells; });
+    return found.slice(0, MOTION_MAX);
+  }
+
+  /** Looks at the picture just drawn on the canvas; returns the regions to frame (maybe none). */
+  function detectMotion(level, nowMs) {
+    var g = motionGrid(canvas), luma = g.luma, w = g.w, h = g.h, m = motion, i;
+    if (!m.bg || m.w !== w || m.h !== h || nowMs - m.lastAt > 2000) {
+      m.bg = Float32Array.from(luma); m.w = w; m.h = h; m.held = []; m.lastAt = nowMs;
+      return m.held;
+    }
+    m.lastAt = nowMs;
+    var cols = Math.floor(w / MOTION_CELL), rows = Math.floor(h / MOTION_CELL);
+    var changed = new Int32Array(cols * rows), bg = m.bg;
+    for (var y = 0; y < rows * MOTION_CELL; y++) {
+      var rowStart = y * w, cellRow = Math.floor(y / MOTION_CELL) * cols;
+      for (var x = 0; x < cols * MOTION_CELL; x++) {
+        var diff = luma[rowStart + x] - bg[rowStart + x];
+        if (diff >= level.delta || diff <= -level.delta) { changed[cellRow + Math.floor(x / MOTION_CELL)]++; }
+      }
+    }
+    var moving = new Uint8Array(cols * rows), movingCells = 0;
+    for (i = 0; i < moving.length; i++) {
+      if (changed[i] >= level.perCell) { moving[i] = 1; movingCells++; }
+    }
+    for (i = 0; i < bg.length; i++) { bg[i] += (luma[i] - bg[i]) * MOTION_RATE; }
+    if (movingCells > moving.length * MOTION_GLOBAL) {   // a light or camera change, not motion
+      m.bg = Float32Array.from(luma); m.held = [];
+      return m.held;
+    }
+    var regions = motionRegions(moving, cols, rows, level.cells);
+    if (regions.length) { m.held = regions; m.heldAt = nowMs; return regions; }
+    if (m.held.length && nowMs - m.heldAt > MOTION_HOLD) { m.held = []; }
+    return m.held;
+  }
+
+  function drawMotion(regions) {
+    var w = canvas.width, h = canvas.height;
+    ctx.save();
+    ctx.lineWidth = Math.max(2, w / 160);
+    ctx.strokeStyle = '#ffeb3b';
+    ctx.fillStyle = 'rgba(255,235,59,0.14)';
+    for (var i = 0; i < regions.length; i++) {
+      var r = regions[i];
+      ctx.fillRect(r.l * w, r.t * h, (r.r - r.l) * w, (r.b - r.t) * h);
+      ctx.strokeRect(r.l * w, r.t * h, (r.r - r.l) * w, (r.b - r.t) * h);
+    }
+    ctx.restore();
+  }
+
+  function highlightMotion() {
+    var level = MOTION_LEVELS[motionLevel];
+    if (!level) { return; }
+    try {
+      var regions = detectMotion(level, now());
+      if (regions.length) { drawMotion(regions); }
+    } catch (e) {
+      // the picture is still shown, just without a highlight
+    }
+  }
+
+  var btnMotion = $('btnMotion');
+  function applyMotion() { btnMotion.textContent = 'Motion: ' + MOTION_NAMES[motionLevel]; }
+  btnMotion.addEventListener('click', function () {
+    motionLevel = (motionLevel + 1) % 4;
+    motion.bg = null;
+    try { localStorage.setItem('bzview.motion', String(motionLevel)); } catch (e) { /* ignore */ }
+    applyMotion();
+  });
+  applyMotion();
+
   var decoding = false;
   var nextJpeg = null;
 
@@ -342,6 +481,7 @@
         }
         ctx.drawImage(pic, 0, 0);
         if (pic.close) { pic.close(); }
+        highlightMotion();
         st.lastFrameAt = now();
         st.cameraTime = f.time;
         st.lastJpeg = f.bytes;

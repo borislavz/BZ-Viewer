@@ -46,8 +46,14 @@ namespace BZView.Viewer
         private Button forgetButton;
         private Button tailscaleButton;
         private Button exitButton;
+        private Button motionButton;
         private ToolStripMenuItem menuBright;
+        private ToolStripMenuItem menuMotion;
         private ToolStripMenuItem menuFullscreen;
+        private readonly MotionDetector motionDetector = new MotionDetector();
+        /// <summary>A <see cref="MotionLevel"/> value; Off while the motion highlight is not wanted.</summary>
+        private volatile int motionLevel;
+        private volatile bool motionReset;
 
         private PairingInfo info;
         private StreamClient client;
@@ -104,6 +110,8 @@ namespace BZView.Viewer
             Settings.Load();
             view.Bright = Settings.Bright;
             UpdateBrightTexts();
+            motionLevel = Settings.Motion;
+            UpdateMotionTexts();
 
             badgeTimer.Interval = 500;
             badgeTimer.Tick += delegate
@@ -156,6 +164,7 @@ namespace BZView.Viewer
             cameraButton = MakeButton("Camera...", delegate { ShowCameraMenu(); });
             torchButton = MakeButton("Light on", delegate { RunCommand(Protocol.CmdTorch, Protocol.ArgToggle); });
             brightButton = MakeButton("Bright", delegate { ToggleBright(); });
+            motionButton = MakeButton("Motion: Off", delegate { CycleMotion(); });
             snapshotButton = MakeButton("Snapshot (Ctrl+S)", delegate { SaveSnapshot(); });
             folderButton = MakeButton("Snapshots folder", delegate { OpenSnapshotFolder(); });
             fullscreenButton = MakeButton("Full screen (F11)", delegate { SetFullscreen(!fullscreen); });
@@ -211,6 +220,8 @@ namespace BZView.Viewer
             menu.Items.Add("Reset zoom", null, delegate { view.ResetZoom(); });
             menuBright = new ToolStripMenuItem("Bright", null, delegate { ToggleBright(); });
             menu.Items.Add(menuBright);
+            menuMotion = new ToolStripMenuItem("Motion: Off", null, delegate { CycleMotion(); });
+            menu.Items.Add(menuMotion);
             menu.Items.Add("Save snapshot", null, delegate { SaveSnapshot(); });
             menu.Items.Add("Open snapshots folder", null, delegate { OpenSnapshotFolder(); });
             menuFullscreen = new ToolStripMenuItem("Full screen", null, delegate { SetFullscreen(!fullscreen); });
@@ -283,6 +294,7 @@ namespace BZView.Viewer
             SetStatus("Connecting to " + info.Host + "...");
             StreamClient c = new StreamClient(info);
             client = c;
+            motionReset = true;
             string host = info.Host;
             c.Connected += delegate
             {
@@ -364,6 +376,18 @@ namespace BZView.Viewer
             catch (Exception)
             {
                 return; // a damaged frame is simply skipped
+            }
+            MotionLevel level = (MotionLevel)motionLevel;
+            if (level != MotionLevel.Off)
+            {
+                try
+                {
+                    HighlightMotion(bitmap, level);
+                }
+                catch (Exception)
+                {
+                    // the picture is still shown, just without a highlight
+                }
             }
             FramePacket packet = new FramePacket();
             packet.Image = bitmap;
@@ -768,6 +792,94 @@ namespace BZView.Viewer
             Settings.Bright = view.Bright;
             Settings.Save();
             UpdateBrightTexts();
+        }
+
+        private void CycleMotion()
+        {
+            motionLevel = (motionLevel + 1) % 4;
+            motionReset = true;
+            Settings.Motion = motionLevel;
+            Settings.Save();
+            UpdateMotionTexts();
+        }
+
+        private void UpdateMotionTexts()
+        {
+            string[] names = { "Off", "Low", "Med", "High" };
+            string text = "Motion: " + names[motionLevel];
+            if (motionButton != null)
+            {
+                motionButton.Text = text;
+            }
+            if (menuMotion != null)
+            {
+                menuMotion.Text = text;
+            }
+        }
+
+        /// <summary>
+        /// Network thread: finds the moving areas in a frame and draws a frame around each straight
+        /// into the picture, so the highlight follows zoom, pan and Bright.
+        /// </summary>
+        private void HighlightMotion(Bitmap bitmap, MotionLevel level)
+        {
+            if (motionReset)
+            {
+                motionReset = false;
+                motionDetector.Reset();
+            }
+            const int gridWidth = 80;
+            int w = gridWidth;
+            int h = Math.Max(1, (int)Math.Round(bitmap.Height * (double)gridWidth / bitmap.Width));
+            int[] luma = new int[w * h];
+            using (Bitmap small = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+            {
+                using (Graphics g = Graphics.FromImage(small))
+                {
+                    g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
+                    g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+                    g.DrawImage(bitmap, new Rectangle(0, 0, w, h));
+                }
+                System.Drawing.Imaging.BitmapData data = small.LockBits(new Rectangle(0, 0, w, h),
+                    System.Drawing.Imaging.ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                try
+                {
+                    int[] row = new int[w];
+                    for (int y = 0; y < h; y++)
+                    {
+                        System.Runtime.InteropServices.Marshal.Copy(
+                            new IntPtr(data.Scan0.ToInt64() + (long)y * data.Stride), row, 0, w);
+                        for (int x = 0; x < w; x++)
+                        {
+                            int p = row[x];
+                            luma[y * w + x] = (((p >> 16) & 0xFF) * 77 + ((p >> 8) & 0xFF) * 150 + (p & 0xFF) * 29) >> 8;
+                        }
+                    }
+                }
+                finally
+                {
+                    small.UnlockBits(data);
+                }
+            }
+            List<MotionRegion> regions = motionDetector.Detect(luma, w, h, level, clock.ElapsedMilliseconds);
+            if (regions.Count == 0)
+            {
+                return;
+            }
+            float width = bitmap.Width;
+            float height = bitmap.Height;
+            float stroke = Math.Max(2f, width / 160f);
+            using (Graphics g = Graphics.FromImage(bitmap))
+            using (Pen pen = new Pen(Color.FromArgb(255, 235, 59), stroke))
+            using (Brush fill = new SolidBrush(Color.FromArgb(36, 255, 235, 59)))
+            {
+                foreach (MotionRegion r in regions)
+                {
+                    RectangleF box = RectangleF.FromLTRB(r.Left * width, r.Top * height, r.Right * width, r.Bottom * height);
+                    g.FillRectangle(fill, box);
+                    g.DrawRectangle(pen, box.X, box.Y, box.Width, box.Height);
+                }
+            }
         }
 
         private void UpdateBrightTexts()

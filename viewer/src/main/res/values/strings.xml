@@ -14,6 +14,10 @@
     <string name="badge_remote">REMOTE</string>
     <string name="remote_assist_toast">Remote access is down and needs help: open Tailscale on the camera phone.</string>
     <string name="get_tailscale">Get Tailscale</string>
+    <string name="motion_off">Motion: Off</string>
+    <string name="motion_low">Motion: Low</string>
+    <string name="motion_medium">Motion: Med</string>
+    <string name="motion_high">Motion: High</string>
     <string name="dot">\u25CF</string>
     <string name="tailscale_dot_description">Remote access: blue means possible, red means not possible</string>
     <string name="hint_tailscale_off">Remote viewing is off: Tailscale is not running on this phone.\nTap here to open Tailscale and switch it on.</string>

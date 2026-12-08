@@ -7,8 +7,11 @@ import android.content.SharedPreferences;
 import android.net.Uri;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
 import android.graphics.ColorMatrix;
 import android.graphics.ColorMatrixColorFilter;
+import android.graphics.Paint;
+import android.graphics.RectF;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -58,6 +61,10 @@ public class ViewerActivity extends AppCompatActivity {
     private static final String PREFS = "bzview_viewer";
     private static final String KEY_URI = "camera_uri";
     private static final String KEY_BRIGHT = "bright";
+    private static final String KEY_MOTION = "motion";
+    /** The motion check looks at a picture about this many pixels wide. */
+    private static final int MOTION_GRID_WIDTH = 80;
+    private static final int COLOR_MOTION = 0xFFFFEB3B;
     private static final long STATUS_HIDE_DELAY_MS = 3000;
     /** Bright mode: colors x1.35 plus a small lift (0-255 scale), enough to see into dim scenes. */
     private static final float BRIGHT_GAIN = 1.35f;
@@ -123,6 +130,12 @@ public class ViewerActivity extends AppCompatActivity {
     private Button fullscreenButton;
     private Button brightButton;
     private boolean bright;
+    private Button motionButton;
+    private int motionLevel;
+    /** Null while motion highlighting is off. Set on the UI thread, read on the network thread. */
+    private volatile MotionDetector.Sensitivity motionSensitivity;
+    private volatile boolean motionReset;
+    private final MotionDetector motionDetector = new MotionDetector();
     private Button exitFullscreenButton;
     private LinearLayout controlBar;
     private boolean fullscreen;
@@ -187,6 +200,9 @@ public class ViewerActivity extends AppCompatActivity {
         brightButton = findViewById(R.id.brightButton);
         brightButton.setOnClickListener(v -> setBright(!bright));
         setBright(getPreferences().getBoolean(KEY_BRIGHT, false));
+        motionButton = findViewById(R.id.motionButton);
+        motionButton.setOnClickListener(v -> setMotionLevel((motionLevel + 1) % 4));
+        setMotionLevel(getPreferences().getInt(KEY_MOTION, 0));
         // Back leaves full screen first; a second Back exits the app as usual.
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
@@ -277,6 +293,7 @@ public class ViewerActivity extends AppCompatActivity {
             return;
         }
         disconnect();
+        motionReset = true;
         showStatus(getString(R.string.connecting_to, info.host), false);
         client = new MjpegClient(info, new MjpegClient.Listener() {
             @Override
@@ -299,7 +316,7 @@ public class ViewerActivity extends AppCompatActivity {
 
             @Override
             public void onFrame(byte[] jpeg, long cameraTimeMs) {
-                Bitmap bitmap = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length);
+                Bitmap bitmap = decodeFrame(jpeg);
                 if (bitmap == null) {
                     return;
                 }
@@ -322,6 +339,97 @@ public class ViewerActivity extends AppCompatActivity {
         });
         client.start();
         updateButtons();
+    }
+
+    /**
+     * Decodes one frame. With motion highlighting on, also finds the moving areas and draws a
+     * frame around each straight into the picture, so the highlight follows zoom and pan.
+     */
+    private Bitmap decodeFrame(byte[] jpeg) {
+        MotionDetector.Sensitivity sensitivity = motionSensitivity;
+        if (sensitivity == null) {
+            return BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length);
+        }
+        BitmapFactory.Options full = new BitmapFactory.Options();
+        full.inMutable = true;
+        Bitmap bitmap = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length, full);
+        if (bitmap == null) {
+            return null;
+        }
+        if (motionReset) {
+            motionReset = false;
+            motionDetector.reset();
+        }
+        // A reduced decode (the JPEG decoder averages blocks of pixels) keeps camera noise out.
+        int sample = 1;
+        while (bitmap.getWidth() / (sample * 2) >= MOTION_GRID_WIDTH) {
+            sample *= 2;
+        }
+        BitmapFactory.Options small = new BitmapFactory.Options();
+        small.inSampleSize = sample;
+        Bitmap grid = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length, small);
+        if (grid == null) {
+            return bitmap;
+        }
+        int w = grid.getWidth();
+        int h = grid.getHeight();
+        int[] pixels = new int[w * h];
+        grid.getPixels(pixels, 0, w, 0, 0, w, h);
+        grid.recycle();
+        for (int i = 0; i < pixels.length; i++) {
+            int p = pixels[i];
+            pixels[i] = (((p >> 16) & 0xFF) * 77 + ((p >> 8) & 0xFF) * 150 + (p & 0xFF) * 29) >> 8;
+        }
+        List<MotionDetector.Region> regions =
+                motionDetector.detect(pixels, w, h, sensitivity, SystemClock.elapsedRealtime());
+        if (!regions.isEmpty()) {
+            drawMotion(bitmap, regions);
+        }
+        return bitmap;
+    }
+
+    private static void drawMotion(Bitmap bitmap, List<MotionDetector.Region> regions) {
+        float width = bitmap.getWidth();
+        float height = bitmap.getHeight();
+        float stroke = Math.max(2f, width / 160f);
+        Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
+        line.setStyle(Paint.Style.STROKE);
+        line.setStrokeWidth(stroke);
+        line.setColor(COLOR_MOTION);
+        Paint fill = new Paint();
+        fill.setStyle(Paint.Style.FILL);
+        fill.setColor(COLOR_MOTION);
+        fill.setAlpha(36);
+        Canvas canvas = new Canvas(bitmap);
+        for (MotionDetector.Region r : regions) {
+            RectF box = new RectF(r.left * width, r.top * height, r.right * width, r.bottom * height);
+            canvas.drawRect(box, fill);
+            canvas.drawRect(box, line);
+        }
+    }
+
+    private void setMotionLevel(int level) {
+        motionLevel = level;
+        switch (level) {
+            case 1:
+                motionSensitivity = MotionDetector.Sensitivity.LOW;
+                motionButton.setText(R.string.motion_low);
+                break;
+            case 2:
+                motionSensitivity = MotionDetector.Sensitivity.MEDIUM;
+                motionButton.setText(R.string.motion_medium);
+                break;
+            case 3:
+                motionSensitivity = MotionDetector.Sensitivity.HIGH;
+                motionButton.setText(R.string.motion_high);
+                break;
+            default:
+                motionSensitivity = null;
+                motionButton.setText(R.string.motion_off);
+                break;
+        }
+        motionReset = true;
+        getPreferences().edit().putInt(KEY_MOTION, level).apply();
     }
 
     private void disconnect() {
