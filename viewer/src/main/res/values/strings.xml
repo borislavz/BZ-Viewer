@@ -27,11 +27,14 @@
     <string name="hint_camera_assist">Remote viewing is off: the camera phone needs help.\nOpen Tailscale on the camera phone and switch it on (or sign in again).</string>
     <string name="remote_possible_toast">Remote access is possible.</string>
     <string name="remote_not_ready_toast">Tailscale is running on this phone, but the camera phone is not ready for remote access.</string>
-    <string name="version_format">v%1$s</string>
+    <string name="version_format">v.%1$s</string>
     <string name="badge_no_video">NO VIDEO %1$ds</string>
     <string name="badge_connecting">CONNECTING</string>
     <string name="bright">Bright</string>
     <string name="normal">Normal</string>
+    <string name="brightness_normal">Brightness: Normal</string>
+    <string name="brightness_brighter">Brightness: Brighter</string>
+    <string name="brightness_brightest">Brightness: Brightest</string>
     <string name="fullscreen">Full screen</string>
     <string name="exit_fullscreen">Exit full screen</string>
     <string name="not_paired">Not paired. Tap Scan QR and scan the code shown by BZ View Camera on your other phone.</string>

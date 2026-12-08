@@ -37,11 +37,14 @@
         <item name="strokeColor">#FFEA00</item>
     </style>
 
-    <!-- Bright: brighter green while Bright mode is on (selected), darker green in Normal mode. -->
+    <!-- Brightness: a bulb whose glow matches the level; the fill colour is set in code. -->
     <style name="ControlButton.Bright">
-        <item name="android:textColor">@color/bright_button_text</item>
-        <item name="backgroundTint">@color/bright_button_bg</item>
-        <item name="strokeColor">#A5D6A7</item>
+        <item name="iconSize">26dp</item>
+        <item name="iconTint">@null</item>
+        <item name="iconPadding">0dp</item>
+        <item name="iconGravity">textStart</item>
+        <item name="android:paddingLeft">0dp</item>
+        <item name="android:paddingRight">0dp</item>
     </style>
 
     <!-- Full screen: a plain rectangle with a thick frame. -->

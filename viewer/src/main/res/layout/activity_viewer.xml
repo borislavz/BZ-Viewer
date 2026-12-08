@@ -165,7 +165,7 @@
             <Button
                 android:id="@+id/brightButton"
                 style="@style/ControlButton.Bright"
-                android:text="@string/bright" />
+                android:contentDescription="@string/brightness_normal" />
 
             <Button
                 android:id="@+id/motionButton"

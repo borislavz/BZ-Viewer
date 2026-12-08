@@ -630,7 +630,7 @@ namespace BZView.Viewer
         private static string VersionLabel()
         {
             Version v = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
-            return "v" + v.Major + "." + v.Minor + "." + v.Build;
+            return "v." + v.Build;
         }
 
         // ---------------------------------------------------------------- camera controls

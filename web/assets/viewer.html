@@ -198,7 +198,7 @@
     }
     if (hintEl.textContent !== hint) { hintEl.textContent = hint; }
     hintEl.hidden = !hint;
-    var ver = st.version ? 'v' + st.version : '';
+    var ver = st.version ? 'v.' + st.version.substring(st.version.lastIndexOf('.') + 1) : '';
     if (badgeVer.textContent !== ver) { badgeVer.textContent = ver; }
   }
   setInterval(updateBadge, 500);

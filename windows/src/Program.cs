@@ -6,8 +6,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("BZ View Viewer")]
 [assembly: AssemblyProduct("BZ View")]
 [assembly: AssemblyCompany("borislav007")]
-[assembly: AssemblyVersion("1.0.5.0")]
-[assembly: AssemblyFileVersion("1.0.5.0")]
+[assembly: AssemblyVersion("1.0.6.0")]
+[assembly: AssemblyFileVersion("1.0.6.0")]
 
 namespace BZView.Viewer
 {

@@ -66,9 +66,13 @@ public class ViewerActivity extends AppCompatActivity {
     private static final int MOTION_GRID_WIDTH = 80;
     private static final int COLOR_MOTION = 0xFFFFEB3B;
     private static final long STATUS_HIDE_DELAY_MS = 3000;
-    /** Bright mode: colors x1.35 plus a small lift (0-255 scale), enough to see into dim scenes. */
-    private static final float BRIGHT_GAIN = 1.35f;
-    private static final float BRIGHT_OFFSET = 25f;
+    private static final String KEY_BRIGHT_LEVEL = "brightness_level";
+    /** Picture brightness per level (normal, brighter, brightest): color gain and a lift on the 0-255 scale. */
+    private static final float[] BRIGHT_GAIN = {1f, 1.35f, 1.8f};
+    private static final float[] BRIGHT_OFFSET = {0f, 25f, 55f};
+    /** Button fill per level: green, dark yellow, light yellow (and the darker look while pressed). */
+    private static final int[] BRIGHT_FILL = {0xFF388E3C, 0xFFB8860B, 0xFFFFF59D};
+    private static final int[] BRIGHT_FILL_PRESSED = {0xFF2E7D32, 0xFF8D6608, 0xFFFFEE58};
     /** No new frame for this long means the stream has stalled. */
     private static final long STALL_MS = 2500;
     private static final long BADGE_TICK_MS = 500;
@@ -130,7 +134,7 @@ public class ViewerActivity extends AppCompatActivity {
     private Button tailscaleButton;
     private Button fullscreenButton;
     private Button brightButton;
-    private boolean bright;
+    private int brightLevel;
     private Button motionButton;
     private int motionLevel;
     /** Null while motion highlighting is off. Set on the UI thread, read on the network thread. */
@@ -180,7 +184,7 @@ public class ViewerActivity extends AppCompatActivity {
         tailscaleDot.setOnClickListener(v -> onTailscaleDotClicked());
         remoteHint = findViewById(R.id.remoteHint);
         remoteHint.setOnClickListener(v -> onTailscaleDotClicked());
-        ((TextView) findViewById(R.id.versionText)).setText(getString(R.string.version_format, AppInfo.versionName(this)));
+        ((TextView) findViewById(R.id.versionText)).setText(getString(R.string.version_format, AppInfo.minorVersion(AppInfo.versionName(this))));
         cameraButton = findViewById(R.id.cameraButton);
         // Half of the width and height as corner size makes a true oval, not a pill.
         ((com.google.android.material.button.MaterialButton) cameraButton).setShapeAppearanceModel(
@@ -208,8 +212,10 @@ public class ViewerActivity extends AppCompatActivity {
         tailscaleButton.setOnClickListener(v -> openTailscaleInstall());
         tailscaleButton.setEnabled(!TailscaleLink.isInstalled(this));
         brightButton = findViewById(R.id.brightButton);
-        brightButton.setOnClickListener(v -> setBright(!bright));
-        setBright(getPreferences().getBoolean(KEY_BRIGHT, false));
+        brightButton.setOnClickListener(v -> setBrightLevel((brightLevel + 1) % BRIGHT_GAIN.length));
+        SharedPreferences prefs = getPreferences();
+        // The old on/off choice becomes the first brighter level.
+        setBrightLevel(prefs.getInt(KEY_BRIGHT_LEVEL, prefs.getBoolean(KEY_BRIGHT, false) ? 1 : 0));
         motionButton = findViewById(R.id.motionButton);
         motionButton.setOnClickListener(v -> setMotionLevel((motionLevel + 1) % 4));
         setMotionLevel(getPreferences().getInt(KEY_MOTION, 0));
@@ -734,22 +740,48 @@ public class ViewerActivity extends AppCompatActivity {
         startActivity(launch);
     }
 
-    /** Brightens the picture on this phone only (the button shows what a tap will do). */
-    private void setBright(boolean on) {
-        bright = on;
-        brightButton.setSelected(on);
-        if (on) {
+    /**
+     * Brightens the picture on this phone only. The button is a bulb whose glow and fill colour
+     * match the current level: normal (green), brighter (dark yellow), brightest (light yellow).
+     */
+    private void setBrightLevel(int level) {
+        brightLevel = level;
+        if (level > 0) {
+            float g = BRIGHT_GAIN[level];
+            float o = BRIGHT_OFFSET[level];
             ColorMatrix m = new ColorMatrix(new float[]{
-                    BRIGHT_GAIN, 0, 0, 0, BRIGHT_OFFSET,
-                    0, BRIGHT_GAIN, 0, 0, BRIGHT_OFFSET,
-                    0, 0, BRIGHT_GAIN, 0, BRIGHT_OFFSET,
+                    g, 0, 0, 0, o,
+                    0, g, 0, 0, o,
+                    0, 0, g, 0, o,
                     0, 0, 0, 1, 0});
             videoView.setColorFilter(new ColorMatrixColorFilter(m));
         } else {
             videoView.clearColorFilter();
         }
-        brightButton.setText(on ? R.string.normal : R.string.bright);
-        getPreferences().edit().putBoolean(KEY_BRIGHT, on).apply();
+        int icon;
+        int description;
+        switch (level) {
+            case 1:
+                icon = R.drawable.ic_bulb_brighter;
+                description = R.string.brightness_brighter;
+                break;
+            case 2:
+                icon = R.drawable.ic_bulb_brightest;
+                description = R.string.brightness_brightest;
+                break;
+            default:
+                icon = R.drawable.ic_bulb_normal;
+                description = R.string.brightness_normal;
+                break;
+        }
+        com.google.android.material.button.MaterialButton button =
+                (com.google.android.material.button.MaterialButton) brightButton;
+        button.setIcon(getDrawable(icon));
+        button.setContentDescription(getString(description));
+        button.setBackgroundTintList(new android.content.res.ColorStateList(
+                new int[][]{{android.R.attr.state_pressed}, {}},
+                new int[]{BRIGHT_FILL_PRESSED[level], BRIGHT_FILL[level]}));
+        getPreferences().edit().putInt(KEY_BRIGHT_LEVEL, level).apply();
     }
 
     private void updateButtons() {
