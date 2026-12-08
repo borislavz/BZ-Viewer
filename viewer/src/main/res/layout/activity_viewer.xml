@@ -127,8 +127,8 @@
 
             <Button
                 android:id="@+id/scanButton"
-                style="@style/ControlButton"
-                android:text="@string/scan_qr" />
+                style="@style/ControlButton.Scan"
+                android:contentDescription="@string/scan_qr" />
 
             <Button
                 android:id="@+id/addressButton"
@@ -137,12 +137,12 @@
 
             <Button
                 android:id="@+id/cameraButton"
-                style="@style/ControlButton"
+                style="@style/ControlButton.Oval"
                 android:text="@string/camera_button" />
 
             <Button
                 android:id="@+id/disconnectButton"
-                style="@style/ControlButton"
+                style="@style/ControlButton.Forget"
                 android:text="@string/forget" />
 
             <Button
