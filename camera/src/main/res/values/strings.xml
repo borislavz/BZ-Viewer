@@ -14,6 +14,7 @@
     <string name="alert_channel">Remote access alerts</string>
     <string name="alert_title">Remote access lost</string>
     <string name="alert_text">Tailscale disconnected on this phone. Viewers away from home cannot connect until it is back. Tap to open Tailscale.</string>
+    <string name="alert_text_assist">Tailscale did not reconnect by itself. Open Tailscale on this phone and switch it on (or sign in again). Viewers have been told.</string>
     <string name="notification_text_remote_down">Viewers connected: %1$d. Remote access is OFF (Tailscale disconnected).</string>
     <string name="web_local_label">Same Wi-Fi: %1$s</string>
     <string name="web_remote_label">Remote: %1$s</string>

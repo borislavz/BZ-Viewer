@@ -43,6 +43,7 @@ import com.borislav007.bzview.core.CameraServer;
 import com.borislav007.bzview.core.NetUtil;
 import com.borislav007.bzview.core.PairingInfo;
 import com.borislav007.bzview.core.Protocol;
+import com.borislav007.bzview.core.RemoteStatus;
 import com.google.common.util.concurrent.ListenableFuture;
 
 import java.io.ByteArrayOutputStream;
@@ -581,6 +582,7 @@ public class StreamService extends LifecycleService {
         if (remote != null) {
             sb.append("\nremote=").append(remote);
         }
+        sb.append('\n').append(RemoteStatus.KEY).append(remoteStatus(remote != null).wireName());
         for (CameraOption c : cameras) {
             sb.append("\ncamera=").append(c.id).append('|').append(c.label);
         }
@@ -653,6 +655,21 @@ public class StreamService extends LifecycleService {
         return remoteWatch.isLost();
     }
 
+    /** True when Tailscale did not come back by itself and someone must open it on this phone. */
+    public boolean needsRemoteAssist() {
+        return remoteWatch.needsAssist();
+    }
+
+    private RemoteStatus remoteStatus(boolean up) {
+        if (up) {
+            return RemoteStatus.READY;
+        }
+        if (remoteWatch.needsAssist()) {
+            return RemoteStatus.ASSIST;
+        }
+        return remoteWatch.isLost() ? RemoteStatus.DOWN : RemoteStatus.NONE;
+    }
+
     private final Runnable remoteWatchTick = new Runnable() {
         @Override
         public void run() {
@@ -670,7 +687,7 @@ public class StreamService extends LifecycleService {
             }
             if (result.changed) {
                 if (remoteWatch.isLost()) {
-                    showRemoteAlert();
+                    showRemoteAlert(remoteWatch.needsAssist());
                 } else {
                     cancelRemoteAlert();
                 }
@@ -681,7 +698,8 @@ public class StreamService extends LifecycleService {
         }
     };
 
-    private void showRemoteAlert() {
+    private void showRemoteAlert(boolean needsHelp) {
+        String alertText = getString(needsHelp ? R.string.alert_text_assist : R.string.alert_text);
         Intent target = TailscaleLink.launchIntent(this);
         PendingIntent open = target != null
                 ? PendingIntent.getActivity(this, 2, target,
@@ -694,8 +712,8 @@ public class StreamService extends LifecycleService {
         Notification alert = new NotificationCompat.Builder(this, ALERT_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_camera)
                 .setContentTitle(getString(R.string.alert_title))
-                .setContentText(getString(R.string.alert_text))
-                .setStyle(new NotificationCompat.BigTextStyle().bigText(getString(R.string.alert_text)))
+                .setContentText(alertText)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(alertText))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setCategory(NotificationCompat.CATEGORY_ERROR)
                 .setAutoCancel(true)

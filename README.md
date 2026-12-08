@@ -34,6 +34,7 @@ One-time setup:
 How it behaves:
 
 * Each connection attempt tries the local address first (2 s), then the remote one. The badge shows `LOCAL` or `REMOTE` next to the green dot.
+* The same line shows whether the other route is available, polled from the camera every 20 s: "remote ready" (green), "remote down" (amber, the camera is retrying) or "remote needs help" (red, someone must open Tailscale on the camera phone). Nothing is shown for cameras that never used Tailscale. Status line: `remoteState=none|ready|down|assist`.
 * While on remote, the viewer checks the local network every 15 s and switches back when you are home again.
 * The web viewer is served from one address, so it cannot switch by itself. It shows `LOCAL` or `REMOTE` according to the address it was opened on; the camera screen lists both web links ("Same Wi-Fi" and "Remote"), and the remote one needs Tailscale on that device.
 
@@ -47,6 +48,8 @@ If remote viewing stops while the home Wi-Fi still works, Tailscale has usually 
 * Same battery setting for BZ View Camera, and keep the phone on its charger.
 
 The camera app watches for this: once Tailscale has worked on the phone, losing it for about a minute raises a "Remote access lost" notification (with Open and Reconnect actions), shows it in the streaming notification, and asks Tailscale to reconnect (at most 6 tries, 5 minutes apart). It cannot fix an expired key or a Tailscale that Android force-stopped; open Tailscale once to recover.
+
+If the automatic reconnects have not worked after about 2 minutes, the camera reports `remoteState=assist` in its status reply and the viewers tell you someone needs to open Tailscale on the camera phone.
 ## Tapo cameras
 
 `tapo-web/` is a separate local-network web viewer for Tapo cameras (C210, C120 and others). See `tapo-web/README.md`.

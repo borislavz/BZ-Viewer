@@ -26,6 +26,10 @@
   #badge.live i { background: #4caf50; }
   #badge.wait i { background: #ffb300; }
   #badge.stalled i { background: #f44336; }
+  #badgeRemote { font-weight: bold; }
+  #badgeRemote.ready { color: #4caf50; }
+  #badgeRemote.down { color: #ffb300; }
+  #badgeRemote.assist { color: #f44336; }
   #status { position: absolute; left: 8px; bottom: 8px; max-width: calc(100% - 16px); padding: 6px 10px;
     border-radius: 8px; background: rgba(0, 0, 0, .65); font-size: 14px; pointer-events: none; }
   #bar { display: flex; flex-wrap: wrap; align-items: center; gap: 5px;
@@ -60,7 +64,7 @@
   <div id="stage">
     <canvas id="video" width="16" height="9"></canvas>
     <div id="message"></div>
-    <div id="badge" class="wait" hidden><i></i><span id="badgeText">CONNECTING</span></div>
+    <div id="badge" class="wait" hidden><i></i><span id="badgeText">CONNECTING</span><span id="badgeRemote"></span></div>
     <div id="status" hidden></div>
     <div id="flash"></div>
     <div id="fsTools">
@@ -85,7 +89,7 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var app = $('app'), stage = $('stage'), canvas = $('video'), ctx = canvas.getContext('2d');
-  var badge = $('badge'), badgeText = $('badgeText'), messageEl = $('message'), statusEl = $('status');
+  var badge = $('badge'), badgeText = $('badgeText'), badgeRemote = $('badgeRemote'), messageEl = $('message'), statusEl = $('status');
   var btnCamera = $('btnCamera'), btnTorch = $('btnTorch'), btnBright = $('btnBright');
   var btnFull = $('btnFull'), btnExitFs = $('btnExitFs');
   var btnTailscale = $('btnTailscale');
@@ -100,7 +104,7 @@
 
   var st = {
     connected: false, connectedAt: 0, lastFrameAt: 0, cameraTime: 0,
-    hasTorch: false, torchOn: false, hasFrame: false, remoteHost: '',
+    hasTorch: false, torchOn: false, hasFrame: false, remoteHost: '', remoteState: 'none',
     lastJpeg: null, lastJpegTime: 0   // the original bytes of the picture on screen
   };
   var stopped = false;
@@ -159,11 +163,14 @@
     badge.hidden = false;
     var t = now();
     var haveFrame = st.connected && st.lastFrameAt > 0 && st.lastFrameAt >= st.connectedAt;
-    var cls, text;
+    var cls, text, note = '', noteCls = '';
     if (!st.connected) {
       cls = 'wait'; text = 'CONNECTING';
     } else if (haveFrame && t - st.lastFrameAt <= STALL_MS) {
       cls = 'live'; text = (viaRemote() ? 'REMOTE' : 'LOCAL') + '  ' + clock(st.cameraTime);
+      if (!viaRemote() && st.remoteState === 'ready') { note = '  \u00B7  remote ready'; noteCls = 'ready'; }
+      else if (!viaRemote() && st.remoteState === 'down') { note = '  \u00B7  remote down'; noteCls = 'down'; }
+      else if (!viaRemote() && st.remoteState === 'assist') { note = '  \u00B7  remote needs help'; noteCls = 'assist'; }
     } else if (!haveFrame && t - st.connectedAt <= STALL_MS) {
       cls = 'wait'; text = 'CONNECTING';
     } else {
@@ -172,8 +179,11 @@
     }
     if (badge.className !== cls) { badge.className = cls; }
     if (badgeText.textContent !== text) { badgeText.textContent = text; }
+    if (badgeRemote.textContent !== note) { badgeRemote.textContent = note; }
+    if (badgeRemote.className !== noteCls) { badgeRemote.className = noteCls; }
   }
   setInterval(updateBadge, 500);
+  setInterval(function () { if (st.connected) { fetchStatus(0); } }, 20000);
 
   // ------------------------------------------------------------------ stream
 
@@ -442,13 +452,14 @@
   }
 
   function parseStatus(text) {
-    var info = { torch: false, hasTorch: false, current: null, remote: '', cameras: [] };
+    var info = { torch: false, hasTorch: false, current: null, remote: '', remoteState: '', cameras: [] };
     text.split('\n').forEach(function (raw) {
       var line = raw.trim();
       if (line === 'torch=1') { info.torch = true; }
       else if (line === 'hasTorch=1') { info.hasTorch = true; }
       else if (line.indexOf('current=') === 0) { info.current = line.substring(8) || null; }
       else if (line.indexOf('remote=') === 0) { info.remote = line.substring(7); }
+      else if (line.indexOf('remoteState=') === 0) { info.remoteState = line.substring(12); }
       else if (line.indexOf('camera=') === 0) {
         var rest = line.substring(7), bar = rest.indexOf('|');
         if (bar > 0) { info.cameras.push({ id: rest.substring(0, bar), label: rest.substring(bar + 1) }); }
@@ -464,6 +475,7 @@
         st.torchOn = info.torch;
         st.hasTorch = info.hasTorch;
         st.remoteHost = info.remote || '';
+        st.remoteState = info.remoteState || (info.remote ? 'ready' : 'none');
         updateButtons();
       }).catch(function () { /* the next request will try again */ });
     }, delayMs);

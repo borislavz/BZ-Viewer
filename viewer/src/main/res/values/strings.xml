@@ -12,6 +12,10 @@
     <string name="exit">Exit</string>
     <string name="badge_local">LOCAL</string>
     <string name="badge_remote">REMOTE</string>
+    <string name="badge_remote_ready">remote ready</string>
+    <string name="badge_remote_down">remote down</string>
+    <string name="badge_remote_assist">remote needs help</string>
+    <string name="remote_assist_toast">Remote access is down and needs help: open Tailscale on the camera phone.</string>
     <string name="get_tailscale">Get Tailscale</string>
     <string name="badge_no_video">NO VIDEO %1$ds</string>
     <string name="badge_connecting">CONNECTING</string>

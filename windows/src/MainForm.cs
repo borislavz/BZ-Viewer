@@ -53,6 +53,9 @@ namespace BZView.Viewer
         /// <summary>True while the stream comes over the remote (VPN) route instead of the local network.</summary>
         private volatile bool viaRemote;
         private bool hasTorch;
+        /// <summary>Camera-reported remote access state: none, ready, down or assist.</summary>
+        private string remoteState = "none";
+        private int statusPollTicks;
         private bool torchOn;
         private bool fullscreen;
 
@@ -100,7 +103,16 @@ namespace BZView.Viewer
             UpdateBrightTexts();
 
             badgeTimer.Interval = 500;
-            badgeTimer.Tick += delegate { UpdateBadge(); };
+            badgeTimer.Tick += delegate
+            {
+                UpdateBadge();
+                // Ask the camera for its status every 20 s (500 ms ticks) to follow the remote access state.
+                if (connected && ++statusPollTicks >= 40)
+                {
+                    statusPollTicks = 0;
+                    FetchStatus(0);
+                }
+            };
             badgeTimer.Start();
 
             string address = startAddress ?? Settings.Address;
@@ -321,6 +333,7 @@ namespace BZView.Viewer
             connected = false;
             hasTorch = false;
             torchOn = false;
+            remoteState = "none";
             FramePacket old = Interlocked.Exchange(ref pending, null);
             if (old != null && old.Image != null)
             {
@@ -497,6 +510,21 @@ namespace BZView.Viewer
                         : DateTime.Now;
                 color = LiveColor;
                 text = (viaRemote ? "REMOTE  " : "LOCAL  ") + t.ToString("HH:mm:ss");
+                if (!viaRemote)
+                {
+                    if (remoteState == "ready")
+                    {
+                        text += "  \u00B7  remote ready";
+                    }
+                    else if (remoteState == "down")
+                    {
+                        text += "  \u00B7  remote down";
+                    }
+                    else if (remoteState == "assist")
+                    {
+                        text += "  \u00B7  remote needs help";
+                    }
+                }
             }
             else if (!haveFrame && now - connectedAtMs <= StallMs)
             {
@@ -556,9 +584,19 @@ namespace BZView.Viewer
             }
             bool torch = false;
             bool flash = false;
+            string state = null;
+            bool hasRemoteAddress = false;
             foreach (string line in status.Split('\n'))
             {
                 string t = line.Trim();
+                if (t.StartsWith("remoteState="))
+                {
+                    state = t.Substring("remoteState=".Length);
+                }
+                else if (t.StartsWith("remote="))
+                {
+                    hasRemoteAddress = true;
+                }
                 if (t == "torch=1")
                 {
                     torch = true;
@@ -570,6 +608,16 @@ namespace BZView.Viewer
             }
             torchOn = torch;
             hasTorch = flash;
+            if (state == null)
+            {
+                state = hasRemoteAddress ? "ready" : "none";
+            }
+            if (state == "assist" && remoteState != "assist")
+            {
+                SetStatus("Remote access is down and needs help: open Tailscale on the camera phone.");
+            }
+            remoteState = state;
+            UpdateBadge();
             UpdateButtons();
         }
 
