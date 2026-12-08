@@ -37,11 +37,11 @@
         <item name="strokeColor">#FFEA00</item>
     </style>
 
-    <!-- Bright: light green. -->
+    <!-- Bright: brighter green while Bright mode is on (selected), darker green in Normal mode. -->
     <style name="ControlButton.Bright">
-        <item name="android:textColor">#102A12</item>
+        <item name="android:textColor">@color/bright_button_text</item>
         <item name="backgroundTint">@color/bright_button_bg</item>
-        <item name="strokeColor">#66BB6A</item>
+        <item name="strokeColor">#A5D6A7</item>
     </style>
 
     <!-- Full screen: a plain rectangle with a thick frame. -->
@@ -64,9 +64,11 @@
         <item name="android:paddingRight">0dp</item>
     </style>
 
-    <!-- Camera: an oval, like a camera body. -->
+    <!-- Camera: a true oval (corners are set to 50% in code), taller than the other buttons. -->
     <style name="ControlButton.Oval">
-        <item name="cornerRadius">24dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:paddingLeft">8dp</item>
+        <item name="android:paddingRight">8dp</item>
     </style>
 
     <!-- Forget: with a small red cross in front of the label. -->
@@ -76,6 +78,16 @@
         <item name="iconTint">@null</item>
         <item name="iconPadding">3dp</item>
         <item name="iconGravity">textStart</item>
+    </style>
+
+    <!-- Motion: a picture of a person (standing, walking, jogging, sprinting) instead of a label. -->
+    <style name="ControlButton.Motion">
+        <item name="iconSize">26dp</item>
+        <item name="iconTint">@null</item>
+        <item name="iconPadding">0dp</item>
+        <item name="iconGravity">textStart</item>
+        <item name="android:paddingLeft">0dp</item>
+        <item name="android:paddingRight">0dp</item>
     </style>
 
     <!-- A slim secondary button (for example the Tailscale shortcut). -->

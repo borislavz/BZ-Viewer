@@ -182,6 +182,13 @@ public class ViewerActivity extends AppCompatActivity {
         remoteHint.setOnClickListener(v -> onTailscaleDotClicked());
         ((TextView) findViewById(R.id.versionText)).setText(getString(R.string.version_format, AppInfo.versionName(this)));
         cameraButton = findViewById(R.id.cameraButton);
+        // Half of the width and height as corner size makes a true oval, not a pill.
+        ((com.google.android.material.button.MaterialButton) cameraButton).setShapeAppearanceModel(
+                ((com.google.android.material.button.MaterialButton) cameraButton)
+                        .getShapeAppearanceModel().toBuilder()
+                        .setAllCorners(com.google.android.material.shape.CornerFamily.ROUNDED, 0f)
+                        .setAllCornerSizes(new com.google.android.material.shape.RelativeCornerSize(0.5f))
+                        .build());
         torchButton = findViewById(R.id.torchButton);
         disconnectButton = findViewById(R.id.disconnectButton);
 
@@ -411,24 +418,30 @@ public class ViewerActivity extends AppCompatActivity {
         }
     }
 
+    /** The Motion button shows a person: standing for Off, then walking, jogging and sprinting. */
+    private void showMotionIcon(int icon, int description) {
+        ((com.google.android.material.button.MaterialButton) motionButton).setIcon(getDrawable(icon));
+        motionButton.setContentDescription(getString(description));
+    }
+
     private void setMotionLevel(int level) {
         motionLevel = level;
         switch (level) {
             case 1:
                 motionSensitivity = MotionDetector.Sensitivity.LOW;
-                motionButton.setText(R.string.motion_low);
+                showMotionIcon(R.drawable.ic_motion_low, R.string.motion_low);
                 break;
             case 2:
                 motionSensitivity = MotionDetector.Sensitivity.MEDIUM;
-                motionButton.setText(R.string.motion_medium);
+                showMotionIcon(R.drawable.ic_motion_med, R.string.motion_medium);
                 break;
             case 3:
                 motionSensitivity = MotionDetector.Sensitivity.HIGH;
-                motionButton.setText(R.string.motion_high);
+                showMotionIcon(R.drawable.ic_motion_high, R.string.motion_high);
                 break;
             default:
                 motionSensitivity = null;
-                motionButton.setText(R.string.motion_off);
+                showMotionIcon(R.drawable.ic_motion_off, R.string.motion_off);
                 break;
         }
         motionReset = true;
@@ -724,6 +737,7 @@ public class ViewerActivity extends AppCompatActivity {
     /** Brightens the picture on this phone only (the button shows what a tap will do). */
     private void setBright(boolean on) {
         bright = on;
+        brightButton.setSelected(on);
         if (on) {
             ColorMatrix m = new ColorMatrix(new float[]{
                     BRIGHT_GAIN, 0, 0, 0, BRIGHT_OFFSET,

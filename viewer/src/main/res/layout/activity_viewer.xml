@@ -123,6 +123,7 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:gravity="center_vertical"
             android:orientation="horizontal">
 
             <Button
@@ -168,8 +169,8 @@
 
             <Button
                 android:id="@+id/motionButton"
-                style="@style/ControlButton"
-                android:text="@string/motion_off" />
+                style="@style/ControlButton.Motion"
+                android:contentDescription="@string/motion_off" />
 
             <Button
                 android:id="@+id/fullscreenButton"
