@@ -37,11 +37,13 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
+import com.borislav007.bzview.core.AppInfo;
 import com.borislav007.bzview.core.CameraOption;
 import com.borislav007.bzview.core.MjpegClient;
 import com.borislav007.bzview.core.PairingInfo;
 import com.borislav007.bzview.core.Protocol;
 import com.borislav007.bzview.core.RemoteStatus;
+import com.borislav007.bzview.core.TailscaleLink;
 
 import java.io.IOException;
 import java.text.SimpleDateFormat;
@@ -66,6 +68,9 @@ public class ViewerActivity extends AppCompatActivity {
     private static final int COLOR_LIVE = 0xFF4CAF50;
     private static final int COLOR_WAIT = 0xFFFFB300;
     private static final int COLOR_STALLED = 0xFFF44336;
+    private static final int COLOR_TAILSCALE_UP = 0xFF2196F3;
+    /** After asking Tailscale to connect at start-up, wait this long before telling the user it did not. */
+    private static final long TAILSCALE_CHECK_MS = 8000;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final AtomicReference<Bitmap> pendingFrame = new AtomicReference<>();
@@ -76,6 +81,8 @@ public class ViewerActivity extends AppCompatActivity {
     private int lastFrameHeight;
     private TextView statusText;
     private TextView liveBadge;
+    private TextView tailscaleDot;
+    private int shownTailscaleColor;
     private String shownBadge = "";
     private final SimpleDateFormat clockFormat = new SimpleDateFormat("HH:mm:ss", Locale.US);
     // Written on the network thread, read on the UI thread.
@@ -99,6 +106,12 @@ public class ViewerActivity extends AppCompatActivity {
                 fetchStatus(0);
             }
             ui.postDelayed(this, STATUS_POLL_MS);
+        }
+    };
+    private final Runnable tailscaleCheck = () -> {
+        if (!TailscaleLink.isRunning()) {
+            Toast.makeText(this, TailscaleLink.isInstalled(this)
+                    ? R.string.tailscale_off_toast : R.string.tailscale_missing_toast, Toast.LENGTH_LONG).show();
         }
     };
     private static final String TAILSCALE_PACKAGE = "com.tailscale.ipn";
@@ -148,6 +161,9 @@ public class ViewerActivity extends AppCompatActivity {
         zoom = new ZoomPanController(this, videoView, root);
         statusText = findViewById(R.id.statusText);
         liveBadge = findViewById(R.id.liveBadge);
+        tailscaleDot = findViewById(R.id.tailscaleDot);
+        tailscaleDot.setOnClickListener(v -> onTailscaleDotClicked());
+        ((TextView) findViewById(R.id.versionText)).setText(getString(R.string.version_format, AppInfo.versionName(this)));
         cameraButton = findViewById(R.id.cameraButton);
         torchButton = findViewById(R.id.torchButton);
         disconnectButton = findViewById(R.id.disconnectButton);
@@ -196,12 +212,17 @@ public class ViewerActivity extends AppCompatActivity {
         ui.post(badgeTick);
         ui.removeCallbacks(statusPoll);
         ui.postDelayed(statusPoll, STATUS_POLL_MS);
+        ui.removeCallbacks(tailscaleCheck);
+        if (!TailscaleLink.ensureUp(this)) {
+            ui.postDelayed(tailscaleCheck, TAILSCALE_CHECK_MS);
+        }
     }
 
     @Override
     protected void onStop() {
         ui.removeCallbacks(badgeTick);
         ui.removeCallbacks(statusPoll);
+        ui.removeCallbacks(tailscaleCheck);
         disconnect();
         super.onStop();
     }
@@ -460,8 +481,9 @@ public class ViewerActivity extends AppCompatActivity {
      * connecting, red when no frame has arrived for a few seconds.
      */
     private void updateLiveBadge() {
+        updateTailscaleDot();
         if (info == null) {
-            liveBadge.setVisibility(View.GONE);
+            liveBadge.setText("");
             shownBadge = "";
             return;
         }
@@ -522,6 +544,30 @@ public class ViewerActivity extends AppCompatActivity {
                     Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         liveBadge.setText(sb);
+    }
+
+    /** Blue while Tailscale is running on this phone, red when it is not. */
+    private void updateTailscaleDot() {
+        int color = TailscaleLink.isRunning() ? COLOR_TAILSCALE_UP : COLOR_STALLED;
+        if (color != shownTailscaleColor) {
+            shownTailscaleColor = color;
+            tailscaleDot.setTextColor(color);
+        }
+    }
+
+    /** Tapping the dot asks Tailscale to connect and opens it, or opens its store page when missing. */
+    private void onTailscaleDotClicked() {
+        if (TailscaleLink.isRunning()) {
+            Toast.makeText(this, R.string.tailscale_running_toast, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Intent launch = TailscaleLink.launchIntent(this);
+        if (launch == null) {
+            openTailscaleInstall();
+            return;
+        }
+        TailscaleLink.requestConnect(this);
+        startActivity(launch);
     }
 
     /** Brightens the picture on this phone only (the button shows what a tap will do). */

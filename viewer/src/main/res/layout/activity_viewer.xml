@@ -13,22 +13,58 @@
         android:scaleType="fitCenter" />
 
     <!-- Not part of the zoomed picture: always visible, so it proves the stream is alive. -->
-    <TextView
-        android:id="@+id/liveBadge"
-        android:layout_width="wrap_content"
+    <LinearLayout
+        android:id="@+id/infoLine"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_gravity="top|center_horizontal"
+        android:layout_gravity="top"
+        android:layout_marginStart="8dp"
         android:layout_marginTop="8dp"
+        android:layout_marginEnd="8dp"
         android:background="@drawable/live_badge_bg"
-        android:paddingStart="12dp"
-        android:paddingTop="5dp"
-        android:paddingEnd="12dp"
-        android:paddingBottom="5dp"
-        android:textColor="#FFFFFF"
-        android:textSize="15sp"
-        android:textStyle="bold"
-        android:typeface="monospace"
-        android:visibility="gone" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="4dp"
+        android:paddingEnd="12dp">
+
+        <!-- Blue when Tailscale is running on this phone, red when not; tap to fix. -->
+        <TextView
+            android:id="@+id/tailscaleDot"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:contentDescription="@string/tailscale_dot_description"
+            android:paddingStart="8dp"
+            android:paddingTop="5dp"
+            android:paddingEnd="8dp"
+            android:paddingBottom="5dp"
+            android:text="@string/dot"
+            android:textColor="#F44336"
+            android:textSize="15sp" />
+
+        <TextView
+            android:id="@+id/liveBadge"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="1"
+            android:paddingTop="5dp"
+            android:paddingBottom="5dp"
+            android:textColor="#FFFFFF"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:typeface="monospace" />
+
+        <TextView
+            android:id="@+id/versionText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:paddingStart="8dp"
+            android:textColor="#B3FFFFFF"
+            android:textSize="12sp"
+            android:typeface="monospace" />
+    </LinearLayout>
 
     <TextView
         android:id="@+id/statusText"
@@ -49,7 +85,7 @@
         style="@style/ControlButton"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_gravity="top|end"
+        android:layout_gravity="bottom|end"
         android:layout_margin="8dp"
         android:paddingLeft="16dp"
         android:paddingRight="16dp"

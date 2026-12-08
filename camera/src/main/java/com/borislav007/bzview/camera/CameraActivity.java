@@ -31,6 +31,7 @@ import androidx.core.view.WindowInsetsCompat;
 
 import com.borislav007.bzview.core.CameraOption;
 import com.borislav007.bzview.core.QrCodes;
+import com.borislav007.bzview.core.TailscaleLink;
 import com.google.android.material.button.MaterialButton;
 
 import java.util.ArrayList;
@@ -131,6 +132,7 @@ public class CameraActivity extends AppCompatActivity implements StreamService.L
     @Override
     protected void onStart() {
         super.onStart();
+        TailscaleLink.ensureUp(this);
         ui.postDelayed(addressTick, 5000);
         bindService(new Intent(this, StreamService.class), connection, Context.BIND_AUTO_CREATE);
     }

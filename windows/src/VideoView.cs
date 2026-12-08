@@ -34,6 +34,9 @@ namespace BZView.Viewer
         private string badgeText;
         private Color badgeColor = Color.Gray;
         private Font badgeFont;
+        private Font versionFont;
+        private bool tailscaleUp;
+        private string versionText;
         private Font messageFont;
         private Font toastFont;
 
@@ -96,6 +99,18 @@ namespace BZView.Viewer
         public bool Zoomed
         {
             get { return scale > 1.001f; }
+        }
+
+        /// <summary>Tailscale dot (blue when running, red when not) at the left edge and the version at the right edge of the badge.</summary>
+        public void SetBadgeExtras(bool tailscaleRunning, string version)
+        {
+            if (tailscaleRunning == tailscaleUp && version == versionText)
+            {
+                return;
+            }
+            tailscaleUp = tailscaleRunning;
+            versionText = version;
+            Invalidate();
         }
 
         /// <summary>Sets the badge in the top middle; null hides it.</summary>
@@ -408,7 +423,13 @@ namespace BZView.Viewer
             float padX = 12f * k;
             float padY = 5f * k;
             float gap = 8f * k;
-            float boxW = padX + dot + gap + text.Width + padX;
+            if (versionFont == null)
+            {
+                versionFont = new Font("Consolas", 10f, FontStyle.Regular);
+            }
+            SizeF ver = string.IsNullOrEmpty(versionText) ? SizeF.Empty
+                    : g.MeasureString(versionText, versionFont, PointF.Empty, StringFormat.GenericTypographic);
+            float boxW = padX + dot + gap + dot + gap + text.Width + (ver.Width > 0 ? gap * 2f + ver.Width : 0f) + padX;
             float boxH = Math.Max(text.Height, dot) + padY * 2f;
             float boxX = (Width - boxW) / 2f;
             float boxY = 8f * k;
@@ -418,12 +439,25 @@ namespace BZView.Viewer
             {
                 g.FillPath(back, path);
             }
+            using (Brush tsBrush = new SolidBrush(tailscaleUp ? Color.FromArgb(33, 150, 243) : Color.FromArgb(244, 67, 54)))
+            {
+                g.FillEllipse(tsBrush, boxX + padX, boxY + (boxH - dot) / 2f, dot, dot);
+            }
+            float liveX = boxX + padX + dot + gap;
             using (Brush dotBrush = new SolidBrush(badgeColor))
             {
-                g.FillEllipse(dotBrush, boxX + padX, boxY + (boxH - dot) / 2f, dot, dot);
+                g.FillEllipse(dotBrush, liveX, boxY + (boxH - dot) / 2f, dot, dot);
             }
             g.DrawString(badgeText, badgeFont, Brushes.White,
-                    boxX + padX + dot + gap, boxY + (boxH - text.Height) / 2f, StringFormat.GenericTypographic);
+                    liveX + dot + gap, boxY + (boxH - text.Height) / 2f, StringFormat.GenericTypographic);
+            if (ver.Width > 0)
+            {
+                using (Brush verBrush = new SolidBrush(Color.FromArgb(179, 255, 255, 255)))
+                {
+                    g.DrawString(versionText, versionFont, verBrush,
+                            boxX + boxW - padX - ver.Width, boxY + (boxH - ver.Height) / 2f, StringFormat.GenericTypographic);
+                }
+            }
         }
 
         private static GraphicsPath RoundedRectangle(float x, float y, float w, float h, float r)
@@ -451,6 +485,10 @@ namespace BZView.Viewer
                     }
                 }
                 brightAttributes.Dispose();
+                if (versionFont != null)
+                {
+                    versionFont.Dispose();
+                }
                 if (badgeFont != null)
                 {
                     badgeFont.Dispose();

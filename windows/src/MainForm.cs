@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -538,6 +540,41 @@ namespace BZView.Viewer
                 text = "NO VIDEO " + ((now - stalledSince) / 1000) + "s";
             }
             view.SetBadge(text, color);
+            view.SetBadgeExtras(TailscaleRunning(), VersionLabel());
+        }
+
+        /// <summary>True while this PC has an address on the Tailscale adapter (100.64.0.0/10).</summary>
+        private static bool TailscaleRunning()
+        {
+            try
+            {
+                foreach (NetworkInterface ni in NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (ni.OperationalStatus != OperationalStatus.Up
+                            || (ni.Name + " " + ni.Description).IndexOf("tailscale", StringComparison.OrdinalIgnoreCase) < 0)
+                    {
+                        continue;
+                    }
+                    foreach (UnicastIPAddressInformation address in ni.GetIPProperties().UnicastAddresses)
+                    {
+                        byte[] b = address.Address.GetAddressBytes();
+                        if (address.Address.AddressFamily == AddressFamily.InterNetwork && b[0] == 100 && b[1] >= 64 && b[1] <= 127)
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+            catch (Exception)
+            {
+            }
+            return false;
+        }
+
+        private static string VersionLabel()
+        {
+            Version v = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
+            return "v" + v.Major + "." + v.Minor + "." + v.Build;
         }
 
         // ---------------------------------------------------------------- camera controls

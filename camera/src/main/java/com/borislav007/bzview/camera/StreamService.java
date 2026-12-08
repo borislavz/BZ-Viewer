@@ -38,12 +38,14 @@ import androidx.lifecycle.LifecycleService;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.Observer;
 
+import com.borislav007.bzview.core.AppInfo;
 import com.borislav007.bzview.core.CameraOption;
 import com.borislav007.bzview.core.CameraServer;
 import com.borislav007.bzview.core.NetUtil;
 import com.borislav007.bzview.core.PairingInfo;
 import com.borislav007.bzview.core.Protocol;
 import com.borislav007.bzview.core.RemoteStatus;
+import com.borislav007.bzview.core.TailscaleLink;
 import com.google.common.util.concurrent.ListenableFuture;
 
 import java.io.ByteArrayOutputStream;
@@ -280,6 +282,7 @@ public class StreamService extends LifecycleService {
         }
         error = null;
         physicalLensFailures = 0;
+        TailscaleLink.ensureUp(this);
         try {
             ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(),
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA);
@@ -583,6 +586,7 @@ public class StreamService extends LifecycleService {
             sb.append("\nremote=").append(remote);
         }
         sb.append('\n').append(RemoteStatus.KEY).append(remoteStatus(remote != null).wireName());
+        sb.append("\nversion=").append(AppInfo.versionName(this));
         for (CameraOption c : cameras) {
             sb.append("\ncamera=").append(c.id).append('|').append(c.label);
         }
