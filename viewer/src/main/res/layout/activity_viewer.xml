@@ -14,13 +14,19 @@
 
     <!-- Not part of the zoomed picture: always visible, so it proves the stream is alive. -->
     <LinearLayout
-        android:id="@+id/infoLine"
+        android:id="@+id/infoColumn"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="top"
         android:layout_marginStart="8dp"
         android:layout_marginTop="8dp"
         android:layout_marginEnd="8dp"
+        android:orientation="vertical">
+
+    <LinearLayout
+        android:id="@+id/infoLine"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
         android:background="@drawable/live_badge_bg"
         android:gravity="center_vertical"
         android:orientation="horizontal"
@@ -66,19 +72,32 @@
             android:typeface="monospace" />
     </LinearLayout>
 
+    <!-- Why remote viewing is not possible and what to do about it. -->
+    <TextView
+        android:id="@+id/remoteHint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:background="@drawable/live_badge_bg"
+        android:paddingStart="12dp"
+        android:paddingTop="6dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="6dp"
+        android:textColor="#FFFFFF"
+        android:textSize="13sp"
+        android:visibility="gone" />
+
     <TextView
         android:id="@+id/statusText"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_gravity="top|start"
-        android:layout_marginStart="8dp"
-        android:layout_marginTop="52dp"
-        android:layout_marginEnd="8dp"
-        android:layout_marginBottom="8dp"
+        android:layout_gravity="start"
+        android:layout_marginTop="4dp"
         android:background="#99000000"
         android:padding="8dp"
         android:textColor="#FFFFFF"
         android:textSize="14sp" />
+    </LinearLayout>
 
     <Button
         android:id="@+id/exitFullscreenButton"

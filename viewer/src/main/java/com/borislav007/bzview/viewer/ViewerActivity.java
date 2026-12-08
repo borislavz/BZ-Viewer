@@ -72,7 +72,7 @@ public class ViewerActivity extends AppCompatActivity {
     private static final int COLOR_REMOTE_OFF = 0xFFF44336;
     private static final int COLOR_CLOCK = 0xFFFFFFFF;
     /** After asking Tailscale to connect at start-up, wait this long before telling the user it did not. */
-    private static final long TAILSCALE_CHECK_MS = 8000;
+    private static final long TAILSCALE_GRACE_MS = 8000;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final AtomicReference<Bitmap> pendingFrame = new AtomicReference<>();
@@ -85,6 +85,11 @@ public class ViewerActivity extends AppCompatActivity {
     private TextView liveBadge;
     private TextView tailscaleDot;
     private int shownTailscaleColor;
+    private TextView remoteHint;
+    private int shownHint;
+    private long tailscaleGraceUntilMs;
+    /** True once the camera has answered a status request on this connection. */
+    private volatile boolean statusReceived;
     private String shownBadge = "";
     private final SimpleDateFormat clockFormat = new SimpleDateFormat("HH:mm:ss", Locale.US);
     // Written on the network thread, read on the UI thread.
@@ -108,12 +113,6 @@ public class ViewerActivity extends AppCompatActivity {
                 fetchStatus(0);
             }
             ui.postDelayed(this, STATUS_POLL_MS);
-        }
-    };
-    private final Runnable tailscaleCheck = () -> {
-        if (!TailscaleLink.isRunning()) {
-            Toast.makeText(this, TailscaleLink.isInstalled(this)
-                    ? R.string.tailscale_off_toast : R.string.tailscale_missing_toast, Toast.LENGTH_LONG).show();
         }
     };
     private static final String TAILSCALE_PACKAGE = "com.tailscale.ipn";
@@ -165,6 +164,8 @@ public class ViewerActivity extends AppCompatActivity {
         liveBadge = findViewById(R.id.liveBadge);
         tailscaleDot = findViewById(R.id.tailscaleDot);
         tailscaleDot.setOnClickListener(v -> onTailscaleDotClicked());
+        remoteHint = findViewById(R.id.remoteHint);
+        remoteHint.setOnClickListener(v -> onTailscaleDotClicked());
         ((TextView) findViewById(R.id.versionText)).setText(getString(R.string.version_format, AppInfo.versionName(this)));
         cameraButton = findViewById(R.id.cameraButton);
         torchButton = findViewById(R.id.torchButton);
@@ -214,9 +215,8 @@ public class ViewerActivity extends AppCompatActivity {
         ui.post(badgeTick);
         ui.removeCallbacks(statusPoll);
         ui.postDelayed(statusPoll, STATUS_POLL_MS);
-        ui.removeCallbacks(tailscaleCheck);
         if (!TailscaleLink.ensureUp(this)) {
-            ui.postDelayed(tailscaleCheck, TAILSCALE_CHECK_MS);
+            tailscaleGraceUntilMs = SystemClock.elapsedRealtime() + TAILSCALE_GRACE_MS;
         }
     }
 
@@ -224,7 +224,6 @@ public class ViewerActivity extends AppCompatActivity {
     protected void onStop() {
         ui.removeCallbacks(badgeTick);
         ui.removeCallbacks(statusPoll);
-        ui.removeCallbacks(tailscaleCheck);
         disconnect();
         super.onStop();
     }
@@ -332,6 +331,7 @@ public class ViewerActivity extends AppCompatActivity {
         }
         connected = false;
         remoteStatus = RemoteStatus.NONE;
+        statusReceived = false;
         pendingFrame.set(null);
         updateButtons();
     }
@@ -455,6 +455,7 @@ public class ViewerActivity extends AppCompatActivity {
                 Toast.makeText(this, R.string.remote_assist_toast, Toast.LENGTH_LONG).show();
             }
             remoteStatus = remoteFinal;
+            statusReceived = true;
             updateButtons();
             updateLiveBadge();
         });
@@ -484,6 +485,7 @@ public class ViewerActivity extends AppCompatActivity {
      */
     private void updateLiveBadge() {
         updateTailscaleDot();
+        updateRemoteHint();
         if (info == null) {
             liveBadge.setText("");
             shownBadge = "";
@@ -495,8 +497,6 @@ public class ViewerActivity extends AppCompatActivity {
         boolean haveFrame = connected && lastFrame > 0 && lastFrame >= since;
         int color;
         String text;
-        String remoteNote = null;
-        int remoteNoteColor = COLOR_LIVE;
         int clockFrom = -1;
         if (!connected) {
             color = COLOR_WAIT;
@@ -507,23 +507,6 @@ public class ViewerActivity extends AppCompatActivity {
             String label = getString(viaRemote ? R.string.badge_remote : R.string.badge_local);
             clockFrom = label.length() + 2;
             text = label + "  " + clockFormat.format(new Date(t));
-            if (!viaRemote) {
-                switch (remoteStatus) {
-                    case READY:
-                        remoteNote = getString(R.string.badge_remote_ready);
-                        break;
-                    case DOWN:
-                        remoteNote = getString(R.string.badge_remote_down);
-                        remoteNoteColor = COLOR_WAIT;
-                        break;
-                    case ASSIST:
-                        remoteNote = getString(R.string.badge_remote_assist);
-                        remoteNoteColor = COLOR_STALLED;
-                        break;
-                    default:
-                        break;
-                }
-            }
         } else if (!haveFrame && now - since <= STALL_MS) {
             color = COLOR_WAIT;
             text = getString(R.string.badge_connecting);
@@ -532,7 +515,7 @@ public class ViewerActivity extends AppCompatActivity {
             color = COLOR_STALLED;
             text = getString(R.string.badge_no_video, (now - stalledSince) / 1000);
         }
-        String key = color + text + remoteNote + remoteNoteColor;
+        String key = color + text;
         liveBadge.setVisibility(View.VISIBLE);
         if (key.equals(shownBadge)) {
             return;
@@ -544,14 +527,44 @@ public class ViewerActivity extends AppCompatActivity {
         if (clockFrom > 0) {
             sb.setSpan(new ForegroundColorSpan(COLOR_CLOCK), clockFrom, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
-        if (remoteNote != null) {
-            sb.append("  \u00B7  ");
-            int start = sb.length();
-            sb.append(remoteNote);
-            sb.setSpan(new ForegroundColorSpan(remoteNoteColor), start, sb.length(),
-                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        }
         liveBadge.setText(sb);
+    }
+
+    /**
+     * When remote viewing is not possible, says why and what to do, on lines below the info bar
+     * (not squeezed into the bar). Shown only while paired and not in full screen.
+     */
+    private void updateRemoteHint() {
+        int res = 0;
+        if (info != null && !fullscreen && !remotePossible()) {
+            if (!TailscaleLink.isRunning()) {
+                if (SystemClock.elapsedRealtime() >= tailscaleGraceUntilMs) {
+                    res = TailscaleLink.isInstalled(this) ? R.string.hint_tailscale_off : R.string.hint_tailscale_missing;
+                }
+            } else if (connected && statusReceived) {
+                switch (remoteStatus) {
+                    case DOWN:
+                        res = R.string.hint_camera_down;
+                        break;
+                    case ASSIST:
+                        res = R.string.hint_camera_assist;
+                        break;
+                    default:
+                        res = R.string.hint_camera_none;
+                        break;
+                }
+            }
+        }
+        if (res == shownHint) {
+            return;
+        }
+        shownHint = res;
+        if (res == 0) {
+            remoteHint.setVisibility(View.GONE);
+        } else {
+            remoteHint.setText(res);
+            remoteHint.setVisibility(View.VISIBLE);
+        }
     }
 
     /**

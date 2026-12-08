@@ -37,8 +37,7 @@ namespace BZView.Viewer
         private Font versionFont;
         private bool tailscaleUp;
         private string versionText;
-        private string badgeNote;
-        private Color badgeNoteColor = Color.White;
+        private string badgeHint;
         private int badgeClockFrom = -1;
         private Font messageFont;
         private Font toastFont;
@@ -105,19 +104,28 @@ namespace BZView.Viewer
         }
 
         /// <summary>
-        /// Remote-access dot (blue when remote viewing is possible, red when not) at the left edge,
-        /// an optional note after the status text, and the version at the right edge of the badge.
+        /// Remote-access dot (blue when remote viewing is possible, red when not) at the left edge
+        /// and the version at the right edge of the badge.
         /// </summary>
-        public void SetBadgeExtras(bool remotePossible, string version, string note, Color noteColor)
+        public void SetBadgeExtras(bool remotePossible, string version)
         {
-            if (remotePossible == tailscaleUp && version == versionText && note == badgeNote && noteColor == badgeNoteColor)
+            if (remotePossible == tailscaleUp && version == versionText)
             {
                 return;
             }
             tailscaleUp = remotePossible;
             versionText = version;
-            badgeNote = note;
-            badgeNoteColor = noteColor;
+            Invalidate();
+        }
+
+        /// <summary>Lines of advice drawn below the badge (why remote viewing is off); null hides them.</summary>
+        public void SetHint(string hint)
+        {
+            if (hint == badgeHint)
+            {
+                return;
+            }
+            badgeHint = hint;
             Invalidate();
         }
 
@@ -441,10 +449,7 @@ namespace BZView.Viewer
             }
             SizeF ver = string.IsNullOrEmpty(versionText) ? SizeF.Empty
                     : g.MeasureString(versionText, versionFont, PointF.Empty, StringFormat.GenericTypographic);
-            SizeF note = string.IsNullOrEmpty(badgeNote) ? SizeF.Empty
-                    : g.MeasureString(badgeNote, badgeFont, PointF.Empty, StringFormat.GenericTypographic);
-            float noteW = note.Width > 0 ? gap * 2f + note.Width : 0f;
-            float boxW = padX + dot + gap + text.Width + noteW + (ver.Width > 0 ? gap * 2f + ver.Width : 0f) + padX;
+            float boxW = padX + dot + gap + text.Width + (ver.Width > 0 ? gap * 2f + ver.Width : 0f) + padX;
             float boxH = Math.Max(text.Height, dot) + padY * 2f;
             float boxX = (Width - boxW) / 2f;
             float boxY = 8f * k;
@@ -478,20 +483,33 @@ namespace BZView.Viewer
                     g.DrawString(badgeText, badgeFont, textBrush, textX, textY, StringFormat.GenericTypographic);
                 }
             }
-            if (note.Width > 0)
-            {
-                using (Brush noteBrush = new SolidBrush(badgeNoteColor))
-                {
-                    g.DrawString(badgeNote, badgeFont, noteBrush,
-                            textX + text.Width + gap * 2f, boxY + (boxH - note.Height) / 2f, StringFormat.GenericTypographic);
-                }
-            }
             if (ver.Width > 0)
             {
                 using (Brush verBrush = new SolidBrush(Color.FromArgb(179, 255, 255, 255)))
                 {
                     g.DrawString(versionText, versionFont, verBrush,
                             boxX + boxW - padX - ver.Width, boxY + (boxH - ver.Height) / 2f, StringFormat.GenericTypographic);
+                }
+            }
+            if (!string.IsNullOrEmpty(badgeHint))
+            {
+                float hintW = Math.Min(Width - 16f * k, 560f * k);
+                float innerW = hintW - padX * 2f;
+                using (Font hintFont = new Font("Segoe UI", 10f, FontStyle.Regular))
+                using (StringFormat center = new StringFormat())
+                {
+                    center.Alignment = StringAlignment.Center;
+                    SizeF hs = g.MeasureString(badgeHint, hintFont, (int)innerW, center);
+                    float hintH = hs.Height + padY * 2f;
+                    float hintX = (Width - hintW) / 2f;
+                    float hintY = boxY + boxH + 4f * k;
+                    using (GraphicsPath hp = RoundedRectangle(hintX, hintY, hintW, hintH, Math.Min(hintH / 2.4f, 14f * k)))
+                    using (Brush hb = new SolidBrush(Color.FromArgb(204, 0, 0, 0)))
+                    {
+                        g.FillPath(hb, hp);
+                    }
+                    g.DrawString(badgeHint, hintFont, Brushes.White,
+                            new RectangleF(hintX + padX, hintY + padY, innerW, hs.Height), center);
                 }
             }
         }

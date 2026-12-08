@@ -30,10 +30,11 @@
   #badge.wait #badgeText { color: #ffb300; }
   #badge.stalled #badgeText { color: #ffb300; }
   #badgeVer { margin-left: 6px; font-size: 12px; font-weight: 400; opacity: .7; }
-  #badgeRemote { font-weight: bold; }
-  #badgeRemote.ready { color: #4caf50; }
-  #badgeRemote.down { color: #ffb300; }
-  #badgeRemote.assist { color: #ffb300; }
+  #hint { position: absolute; top: calc(48px + env(safe-area-inset-top)); left: 50%;
+    transform: translateX(-50%); max-width: min(92%, 560px); padding: 6px 14px; border-radius: 14px;
+    background: rgba(0, 0, 0, .8); font-size: 13px; line-height: 1.35; text-align: center;
+    white-space: pre-line; pointer-events: none; }
+  #hint[hidden] { display: none; }
   #status { position: absolute; left: 8px; bottom: 8px; max-width: calc(100% - 16px); padding: 6px 10px;
     border-radius: 8px; background: rgba(0, 0, 0, .65); font-size: 14px; pointer-events: none; }
   #bar { display: flex; flex-wrap: wrap; align-items: center; gap: 5px;
@@ -68,7 +69,8 @@
   <div id="stage">
     <canvas id="video" width="16" height="9"></canvas>
     <div id="message"></div>
-    <div id="badge" class="wait" hidden><i></i><span id="badgeText">CONNECTING</span><span id="badgeClock"></span><span id="badgeRemote"></span><span id="badgeVer"></span></div>
+    <div id="badge" class="wait" hidden><i></i><span id="badgeText">CONNECTING</span><span id="badgeClock"></span><span id="badgeVer"></span></div>
+    <div id="hint" hidden></div>
     <div id="status" hidden></div>
     <div id="flash"></div>
     <div id="fsTools">
@@ -93,7 +95,7 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var app = $('app'), stage = $('stage'), canvas = $('video'), ctx = canvas.getContext('2d');
-  var badge = $('badge'), badgeText = $('badgeText'), badgeClock = $('badgeClock'), badgeRemote = $('badgeRemote'), badgeVer = $('badgeVer'), messageEl = $('message'), statusEl = $('status');
+  var badge = $('badge'), badgeText = $('badgeText'), badgeClock = $('badgeClock'), hintEl = $('hint'), badgeVer = $('badgeVer'), messageEl = $('message'), statusEl = $('status');
   var btnCamera = $('btnCamera'), btnTorch = $('btnTorch'), btnBright = $('btnBright');
   var btnFull = $('btnFull'), btnExitFs = $('btnExitFs');
   var btnTailscale = $('btnTailscale');
@@ -108,7 +110,7 @@
 
   var st = {
     connected: false, connectedAt: 0, lastFrameAt: 0, cameraTime: 0,
-    hasTorch: false, torchOn: false, hasFrame: false, remoteHost: '', remoteState: 'none', version: '',
+    hasTorch: false, torchOn: false, hasFrame: false, remoteHost: '', remoteState: 'none', version: '', statusKnown: false,
     lastJpeg: null, lastJpegTime: 0   // the original bytes of the picture on screen
   };
   var stopped = false;
@@ -167,26 +169,34 @@
     badge.hidden = false;
     var t = now();
     var haveFrame = st.connected && st.lastFrameAt > 0 && st.lastFrameAt >= st.connectedAt;
-    var cls, text, clockText = '', note = '', noteCls = '';
+    var cls, text, clockText = '';
     if (!st.connected) {
       cls = 'wait'; text = 'CONNECTING';
     } else if (haveFrame && t - st.lastFrameAt <= STALL_MS) {
-      cls = 'live'; text = viaRemote() ? 'REMOTE' : 'LOCAL'; clockText = '  ' + clock(st.cameraTime);
-      if (!viaRemote() && st.remoteState === 'ready') { note = '  \u00B7  remote ready'; noteCls = 'ready'; }
-      else if (!viaRemote() && st.remoteState === 'down') { note = '  \u00B7  remote down'; noteCls = 'down'; }
-      else if (!viaRemote() && st.remoteState === 'assist') { note = '  \u00B7  remote needs help'; noteCls = 'assist'; }
-    } else if (!haveFrame && t - st.connectedAt <= STALL_MS) {
+      cls = 'live'; text = viaRemote() ? 'REMOTE' : 'LOCAL'; clockText = '  ' + clock(st.cameraTime);    } else if (!haveFrame && t - st.connectedAt <= STALL_MS) {
       cls = 'wait'; text = 'CONNECTING';
     } else {
       cls = 'stalled';
       text = 'NO VIDEO ' + Math.floor((t - (haveFrame ? st.lastFrameAt : st.connectedAt)) / 1000) + 's';
     }
-    if (viaRemote() || st.remoteState === 'ready') { cls += ' rok'; }
+    var remoteOk = viaRemote() || st.remoteState === 'ready';
+    if (remoteOk) { cls += ' rok'; }
     if (badge.className !== cls) { badge.className = cls; }
     if (badgeText.textContent !== text) { badgeText.textContent = text; }
     if (badgeClock.textContent !== clockText) { badgeClock.textContent = clockText; }
-    if (badgeRemote.textContent !== note) { badgeRemote.textContent = note; }
-    if (badgeRemote.className !== noteCls) { badgeRemote.className = noteCls; }
+    var hint = '';
+    if (st.connected && st.statusKnown && !remoteOk) {
+      var why = 'Remote viewing is off: ';
+      if (st.remoteState === 'down') {
+        hint = why + 'the camera phone lost Tailscale and is retrying.\nIf it stays off, open Tailscale on the camera phone.';
+      } else if (st.remoteState === 'assist') {
+        hint = why + 'the camera phone needs help.\nOpen Tailscale on the camera phone and switch it on (or sign in again).';
+      } else {
+        hint = why + 'the camera phone is not on Tailscale.\nInstall Tailscale and sign in on the camera phone.';
+      }
+    }
+    if (hintEl.textContent !== hint) { hintEl.textContent = hint; }
+    hintEl.hidden = !hint;
     var ver = st.version ? 'v' + st.version : '';
     if (badgeVer.textContent !== ver) { badgeVer.textContent = ver; }
   }
@@ -486,6 +496,7 @@
         st.remoteHost = info.remote || '';
         st.remoteState = info.remoteState || (info.remote ? 'ready' : 'none');
         st.version = info.version;
+        st.statusKnown = true;
         updateButtons();
       }).catch(function () { /* the next request will try again */ });
     }, delayMs);

@@ -57,6 +57,7 @@ namespace BZView.Viewer
         private bool hasTorch;
         /// <summary>Camera-reported remote access state: none, ready, down or assist.</summary>
         private string remoteState = "none";
+        private bool remoteStatusKnown;
         private int statusPollTicks;
         private bool torchOn;
         private bool fullscreen;
@@ -336,6 +337,7 @@ namespace BZView.Viewer
             hasTorch = false;
             torchOn = false;
             remoteState = "none";
+            remoteStatusKnown = false;
             FramePacket old = Interlocked.Exchange(ref pending, null);
             if (old != null && old.Image != null)
             {
@@ -499,8 +501,6 @@ namespace BZView.Viewer
             long now = clock.ElapsedMilliseconds;
             bool haveFrame = connected && lastFrameArrivalMs > 0 && lastFrameArrivalMs >= connectedAtMs;
             string text;
-            string note = null;
-            Color noteColor = LiveColor;
             int clockFrom = -1;
             Color color;
             if (!connected)
@@ -517,24 +517,6 @@ namespace BZView.Viewer
                 string label = viaRemote ? "REMOTE  " : "LOCAL  ";
                 clockFrom = label.Length;
                 text = label + t.ToString("HH:mm:ss");
-                if (!viaRemote)
-                {
-                    if (remoteState == "ready")
-                    {
-                        note = "\u00B7  remote ready";
-                        noteColor = LiveColor;
-                    }
-                    else if (remoteState == "down")
-                    {
-                        note = "\u00B7  remote down";
-                        noteColor = WaitColor;
-                    }
-                    else if (remoteState == "assist")
-                    {
-                        note = "\u00B7  remote needs help";
-                        noteColor = WaitColor;
-                    }
-                }
             }
             else if (!haveFrame && now - connectedAtMs <= StallMs)
             {
@@ -548,8 +530,49 @@ namespace BZView.Viewer
                 text = "NO VIDEO " + ((now - stalledSince) / 1000) + "s";
             }
             view.SetBadge(text, color, clockFrom);
-            bool remotePossible = TailscaleRunning() && ((connected && viaRemote) || remoteState == "ready");
-            view.SetBadgeExtras(remotePossible, VersionLabel(), note, noteColor);
+            bool tailscaleRunning = TailscaleRunning();
+            bool remotePossible = tailscaleRunning && ((connected && viaRemote) || remoteState == "ready");
+            view.SetBadgeExtras(remotePossible, VersionLabel());
+            view.SetHint(remotePossible ? null : RemoteHint(tailscaleRunning));
+        }
+
+        /// <summary>Why remote viewing is not possible and what to do about it (shown below the badge).</summary>
+        private string RemoteHint(bool tailscaleRunning)
+        {
+            const string off = "Remote viewing is off: ";
+            if (!tailscaleRunning)
+            {
+                return TailscaleInstalled()
+                        ? off + "Tailscale is not running on this PC.\nOpen Tailscale and connect."
+                        : off + "Tailscale is not installed on this PC.\nInstall it from tailscale.com/download and sign in.";
+            }
+            if (!connected || !remoteStatusKnown)
+            {
+                return null;
+            }
+            if (remoteState == "down")
+            {
+                return off + "the camera phone lost Tailscale and is retrying.\nIf it stays off, open Tailscale on the camera phone.";
+            }
+            if (remoteState == "assist")
+            {
+                return off + "the camera phone needs help.\nOpen Tailscale on the camera phone and switch it on (or sign in again).";
+            }
+            return off + "the camera phone is not on Tailscale.\nInstall Tailscale and sign in on the camera phone.";
+        }
+
+        private static bool TailscaleInstalled()
+        {
+            foreach (string dir in new string[] {
+                    Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                    Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86) })
+            {
+                if (!string.IsNullOrEmpty(dir) && File.Exists(Path.Combine(dir, "Tailscale", "tailscale-ipn.exe")))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>True while this PC has an address on the Tailscale adapter (100.64.0.0/10).</summary>
@@ -663,6 +686,7 @@ namespace BZView.Viewer
                 SetStatus("Remote access is down and needs help: open Tailscale on the camera phone.");
             }
             remoteState = state;
+            remoteStatusKnown = true;
             UpdateBadge();
             UpdateButtons();
         }
