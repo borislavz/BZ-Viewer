@@ -22,17 +22,18 @@
     transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 5px 14px;
     border-radius: 999px; background: rgba(0, 0, 0, .8); white-space: nowrap; pointer-events: none;
     font: 700 15px/1.2 ui-monospace, Consolas, Menlo, monospace; }
-  #badge i { width: 10px; height: 10px; border-radius: 50%; background: #ff9800; display: inline-block; }
-  #badge.rok i { background: #4caf50; }
+  #badge i { width: 10px; height: 10px; border-radius: 50%; background: #f44336; display: inline-block; }
+  #badge.rok i { background: #2196f3; }
   #badgeText { color: #fff; }
+  #badgeClock { color: #fff; }
   #badge.live #badgeText { color: #4caf50; }
   #badge.wait #badgeText { color: #ffb300; }
-  #badge.stalled #badgeText { color: #f44336; }
+  #badge.stalled #badgeText { color: #ffb300; }
   #badgeVer { margin-left: 6px; font-size: 12px; font-weight: 400; opacity: .7; }
   #badgeRemote { font-weight: bold; }
   #badgeRemote.ready { color: #4caf50; }
   #badgeRemote.down { color: #ffb300; }
-  #badgeRemote.assist { color: #f44336; }
+  #badgeRemote.assist { color: #ffb300; }
   #status { position: absolute; left: 8px; bottom: 8px; max-width: calc(100% - 16px); padding: 6px 10px;
     border-radius: 8px; background: rgba(0, 0, 0, .65); font-size: 14px; pointer-events: none; }
   #bar { display: flex; flex-wrap: wrap; align-items: center; gap: 5px;
@@ -67,7 +68,7 @@
   <div id="stage">
     <canvas id="video" width="16" height="9"></canvas>
     <div id="message"></div>
-    <div id="badge" class="wait" hidden><i></i><span id="badgeText">CONNECTING</span><span id="badgeRemote"></span><span id="badgeVer"></span></div>
+    <div id="badge" class="wait" hidden><i></i><span id="badgeText">CONNECTING</span><span id="badgeClock"></span><span id="badgeRemote"></span><span id="badgeVer"></span></div>
     <div id="status" hidden></div>
     <div id="flash"></div>
     <div id="fsTools">
@@ -92,7 +93,7 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var app = $('app'), stage = $('stage'), canvas = $('video'), ctx = canvas.getContext('2d');
-  var badge = $('badge'), badgeText = $('badgeText'), badgeRemote = $('badgeRemote'), badgeVer = $('badgeVer'), messageEl = $('message'), statusEl = $('status');
+  var badge = $('badge'), badgeText = $('badgeText'), badgeClock = $('badgeClock'), badgeRemote = $('badgeRemote'), badgeVer = $('badgeVer'), messageEl = $('message'), statusEl = $('status');
   var btnCamera = $('btnCamera'), btnTorch = $('btnTorch'), btnBright = $('btnBright');
   var btnFull = $('btnFull'), btnExitFs = $('btnExitFs');
   var btnTailscale = $('btnTailscale');
@@ -166,11 +167,11 @@
     badge.hidden = false;
     var t = now();
     var haveFrame = st.connected && st.lastFrameAt > 0 && st.lastFrameAt >= st.connectedAt;
-    var cls, text, note = '', noteCls = '';
+    var cls, text, clockText = '', note = '', noteCls = '';
     if (!st.connected) {
       cls = 'wait'; text = 'CONNECTING';
     } else if (haveFrame && t - st.lastFrameAt <= STALL_MS) {
-      cls = 'live'; text = (viaRemote() ? 'REMOTE' : 'LOCAL') + '  ' + clock(st.cameraTime);
+      cls = 'live'; text = viaRemote() ? 'REMOTE' : 'LOCAL'; clockText = '  ' + clock(st.cameraTime);
       if (!viaRemote() && st.remoteState === 'ready') { note = '  \u00B7  remote ready'; noteCls = 'ready'; }
       else if (!viaRemote() && st.remoteState === 'down') { note = '  \u00B7  remote down'; noteCls = 'down'; }
       else if (!viaRemote() && st.remoteState === 'assist') { note = '  \u00B7  remote needs help'; noteCls = 'assist'; }
@@ -183,6 +184,7 @@
     if (viaRemote() || st.remoteState === 'ready') { cls += ' rok'; }
     if (badge.className !== cls) { badge.className = cls; }
     if (badgeText.textContent !== text) { badgeText.textContent = text; }
+    if (badgeClock.textContent !== clockText) { badgeClock.textContent = clockText; }
     if (badgeRemote.textContent !== note) { badgeRemote.textContent = note; }
     if (badgeRemote.className !== noteCls) { badgeRemote.className = noteCls; }
     var ver = st.version ? 'v' + st.version : '';

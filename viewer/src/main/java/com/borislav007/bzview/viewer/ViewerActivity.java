@@ -67,8 +67,10 @@ public class ViewerActivity extends AppCompatActivity {
     private static final long BADGE_TICK_MS = 500;
     private static final int COLOR_LIVE = 0xFF4CAF50;
     private static final int COLOR_WAIT = 0xFFFFB300;
-    private static final int COLOR_STALLED = 0xFFF44336;
-    private static final int COLOR_REMOTE_OFF = 0xFFFF9800;
+    private static final int COLOR_STALLED = 0xFFFF9800;
+    private static final int COLOR_REMOTE_ON = 0xFF2196F3;
+    private static final int COLOR_REMOTE_OFF = 0xFFF44336;
+    private static final int COLOR_CLOCK = 0xFFFFFFFF;
     /** After asking Tailscale to connect at start-up, wait this long before telling the user it did not. */
     private static final long TAILSCALE_CHECK_MS = 8000;
 
@@ -478,7 +480,7 @@ public class ViewerActivity extends AppCompatActivity {
     /**
      * Shows whether the stream is alive. The badge is not part of the zoomed picture, so it is
      * always visible: the text is green with the camera's capture time while frames arrive, amber
-     * while connecting, red when no frame has arrived for a few seconds.
+     * while connecting or stalled, with the clock in white.
      */
     private void updateLiveBadge() {
         updateTailscaleDot();
@@ -495,14 +497,16 @@ public class ViewerActivity extends AppCompatActivity {
         String text;
         String remoteNote = null;
         int remoteNoteColor = COLOR_LIVE;
+        int clockFrom = -1;
         if (!connected) {
             color = COLOR_WAIT;
             text = getString(R.string.badge_connecting);
         } else if (haveFrame && now - lastFrame <= STALL_MS) {
             long t = lastCameraTimeMs > 0 ? lastCameraTimeMs : System.currentTimeMillis();
             color = COLOR_LIVE;
-            text = getString(viaRemote ? R.string.badge_remote : R.string.badge_local)
-                    + "  " + clockFormat.format(new Date(t));
+            String label = getString(viaRemote ? R.string.badge_remote : R.string.badge_local);
+            clockFrom = label.length() + 2;
+            text = label + "  " + clockFormat.format(new Date(t));
             if (!viaRemote) {
                 switch (remoteStatus) {
                     case READY:
@@ -535,7 +539,11 @@ public class ViewerActivity extends AppCompatActivity {
         }
         shownBadge = key;
         SpannableStringBuilder sb = new SpannableStringBuilder(text);
-        sb.setSpan(new ForegroundColorSpan(color), 0, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        sb.setSpan(new ForegroundColorSpan(color), 0, clockFrom > 0 ? clockFrom : sb.length(),
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        if (clockFrom > 0) {
+            sb.setSpan(new ForegroundColorSpan(COLOR_CLOCK), clockFrom, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
         if (remoteNote != null) {
             sb.append("  \u00B7  ");
             int start = sb.length();
@@ -557,16 +565,16 @@ public class ViewerActivity extends AppCompatActivity {
         return (connected && viaRemote) || remoteStatus == RemoteStatus.READY;
     }
 
-    /** Green when remote viewing is possible, orange when not. */
+    /** Blue when remote viewing is possible, red when not. */
     private void updateTailscaleDot() {
-        int color = remotePossible() ? COLOR_LIVE : COLOR_REMOTE_OFF;
+        int color = remotePossible() ? COLOR_REMOTE_ON : COLOR_REMOTE_OFF;
         if (color != shownTailscaleColor) {
             shownTailscaleColor = color;
             tailscaleDot.setTextColor(color);
         }
     }
 
-    /** Tapping the orange dot asks Tailscale to connect and opens it, or opens its store page when missing. */
+    /** Tapping the red dot asks Tailscale to connect and opens it, or opens its store page when missing. */
     private void onTailscaleDotClicked() {
         if (remotePossible()) {
             Toast.makeText(this, R.string.remote_possible_toast, Toast.LENGTH_SHORT).show();

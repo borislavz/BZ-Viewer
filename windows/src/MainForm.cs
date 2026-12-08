@@ -17,7 +17,7 @@ namespace BZView.Viewer
 
         private static readonly Color LiveColor = Color.FromArgb(76, 175, 80);
         private static readonly Color WaitColor = Color.FromArgb(255, 179, 0);
-        private static readonly Color StalledColor = Color.FromArgb(244, 67, 54);
+        private static readonly Color StalledColor = Color.FromArgb(255, 152, 0);
         private static readonly Color ButtonColor = Color.FromArgb(57, 73, 171);
         private static readonly Color DisabledColor = Color.FromArgb(70, 70, 70);
 
@@ -500,6 +500,8 @@ namespace BZView.Viewer
             bool haveFrame = connected && lastFrameArrivalMs > 0 && lastFrameArrivalMs >= connectedAtMs;
             string text;
             string note = null;
+            Color noteColor = LiveColor;
+            int clockFrom = -1;
             Color color;
             if (!connected)
             {
@@ -512,20 +514,25 @@ namespace BZView.Viewer
                         ? new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMilliseconds(lastCameraTimeMs).ToLocalTime()
                         : DateTime.Now;
                 color = LiveColor;
-                text = (viaRemote ? "REMOTE  " : "LOCAL  ") + t.ToString("HH:mm:ss");
+                string label = viaRemote ? "REMOTE  " : "LOCAL  ";
+                clockFrom = label.Length;
+                text = label + t.ToString("HH:mm:ss");
                 if (!viaRemote)
                 {
                     if (remoteState == "ready")
                     {
                         note = "\u00B7  remote ready";
+                        noteColor = LiveColor;
                     }
                     else if (remoteState == "down")
                     {
                         note = "\u00B7  remote down";
+                        noteColor = WaitColor;
                     }
                     else if (remoteState == "assist")
                     {
                         note = "\u00B7  remote needs help";
+                        noteColor = WaitColor;
                     }
                 }
             }
@@ -540,9 +547,9 @@ namespace BZView.Viewer
                 color = StalledColor;
                 text = "NO VIDEO " + ((now - stalledSince) / 1000) + "s";
             }
-            view.SetBadge(text, color);
+            view.SetBadge(text, color, clockFrom);
             bool remotePossible = TailscaleRunning() && ((connected && viaRemote) || remoteState == "ready");
-            view.SetBadgeExtras(remotePossible, VersionLabel(), note);
+            view.SetBadgeExtras(remotePossible, VersionLabel(), note, noteColor);
         }
 
         /// <summary>True while this PC has an address on the Tailscale adapter (100.64.0.0/10).</summary>

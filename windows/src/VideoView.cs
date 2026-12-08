@@ -38,6 +38,8 @@ namespace BZView.Viewer
         private bool tailscaleUp;
         private string versionText;
         private string badgeNote;
+        private Color badgeNoteColor = Color.White;
+        private int badgeClockFrom = -1;
         private Font messageFont;
         private Font toastFont;
 
@@ -103,30 +105,35 @@ namespace BZView.Viewer
         }
 
         /// <summary>
-        /// Remote-access dot (green when remote viewing is possible, orange when not) at the left edge,
-        /// an optional white note after the status text, and the version at the right edge of the badge.
+        /// Remote-access dot (blue when remote viewing is possible, red when not) at the left edge,
+        /// an optional note after the status text, and the version at the right edge of the badge.
         /// </summary>
-        public void SetBadgeExtras(bool remotePossible, string version, string note)
+        public void SetBadgeExtras(bool remotePossible, string version, string note, Color noteColor)
         {
-            if (remotePossible == tailscaleUp && version == versionText && note == badgeNote)
+            if (remotePossible == tailscaleUp && version == versionText && note == badgeNote && noteColor == badgeNoteColor)
             {
                 return;
             }
             tailscaleUp = remotePossible;
             versionText = version;
             badgeNote = note;
+            badgeNoteColor = noteColor;
             Invalidate();
         }
 
-        /// <summary>Sets the badge in the top middle; null hides it.</summary>
-        public void SetBadge(string text, Color color)
+        /// <summary>
+        /// Sets the badge in the top middle; null hides it. Text from clockFrom on is drawn white
+        /// (the clock); a negative clockFrom colours the whole text.
+        /// </summary>
+        public void SetBadge(string text, Color color, int clockFrom = -1)
         {
-            if (text == badgeText && color == badgeColor)
+            if (text == badgeText && color == badgeColor && clockFrom == badgeClockFrom)
             {
                 return;
             }
             badgeText = text;
             badgeColor = color;
+            badgeClockFrom = clockFrom;
             Invalidate();
         }
 
@@ -447,20 +454,37 @@ namespace BZView.Viewer
             {
                 g.FillPath(back, path);
             }
-            using (Brush tsBrush = new SolidBrush(tailscaleUp ? Color.FromArgb(76, 175, 80) : Color.FromArgb(255, 152, 0)))
+            using (Brush tsBrush = new SolidBrush(tailscaleUp ? Color.FromArgb(33, 150, 243) : Color.FromArgb(244, 67, 54)))
             {
                 g.FillEllipse(tsBrush, boxX + padX, boxY + (boxH - dot) / 2f, dot, dot);
             }
             float textX = boxX + padX + dot + gap;
-            using (Brush textBrush = new SolidBrush(badgeColor))
+            float textY = boxY + (boxH - text.Height) / 2f;
+            if (badgeClockFrom > 0 && badgeClockFrom < badgeText.Length)
             {
-                g.DrawString(badgeText, badgeFont, textBrush,
-                        textX, boxY + (boxH - text.Height) / 2f, StringFormat.GenericTypographic);
+                string label = badgeText.Substring(0, badgeClockFrom);
+                float labelW = g.MeasureString(label, badgeFont, PointF.Empty, StringFormat.GenericTypographic).Width;
+                using (Brush labelBrush = new SolidBrush(badgeColor))
+                {
+                    g.DrawString(label, badgeFont, labelBrush, textX, textY, StringFormat.GenericTypographic);
+                }
+                g.DrawString(badgeText.Substring(badgeClockFrom), badgeFont, Brushes.White,
+                        textX + labelW, textY, StringFormat.GenericTypographic);
+            }
+            else
+            {
+                using (Brush textBrush = new SolidBrush(badgeColor))
+                {
+                    g.DrawString(badgeText, badgeFont, textBrush, textX, textY, StringFormat.GenericTypographic);
+                }
             }
             if (note.Width > 0)
             {
-                g.DrawString(badgeNote, badgeFont, Brushes.White,
-                        textX + text.Width + gap * 2f, boxY + (boxH - note.Height) / 2f, StringFormat.GenericTypographic);
+                using (Brush noteBrush = new SolidBrush(badgeNoteColor))
+                {
+                    g.DrawString(badgeNote, badgeFont, noteBrush,
+                            textX + text.Width + gap * 2f, boxY + (boxH - note.Height) / 2f, StringFormat.GenericTypographic);
+                }
             }
             if (ver.Width > 0)
             {

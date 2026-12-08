@@ -27,7 +27,7 @@
         android:paddingStart="4dp"
         android:paddingEnd="12dp">
 
-        <!-- Green when remote viewing is possible, orange when not; tap the orange dot to fix. -->
+        <!-- Blue when remote viewing is possible, red when not; tap the red dot to fix. -->
         <TextView
             android:id="@+id/tailscaleDot"
             android:layout_width="wrap_content"
@@ -38,7 +38,7 @@
             android:paddingEnd="8dp"
             android:paddingBottom="5dp"
             android:text="@string/dot"
-            android:textColor="#FF9800"
+            android:textColor="#F44336"
             android:textSize="15sp" />
 
         <TextView

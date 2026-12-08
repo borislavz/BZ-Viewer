@@ -18,9 +18,9 @@
     <string name="remote_assist_toast">Remote access is down and needs help: open Tailscale on the camera phone.</string>
     <string name="get_tailscale">Get Tailscale</string>
     <string name="dot">\u25CF</string>
-    <string name="tailscale_dot_description">Remote access: green means possible, orange means not possible</string>
-    <string name="tailscale_off_toast">Tailscale is not running on this phone. Tap the orange dot to open it.</string>
-    <string name="tailscale_missing_toast">Tailscale is not installed on this phone. Tap the orange dot to get it.</string>
+    <string name="tailscale_dot_description">Remote access: blue means possible, red means not possible</string>
+    <string name="tailscale_off_toast">Tailscale is not running on this phone. Tap the red dot to open it.</string>
+    <string name="tailscale_missing_toast">Tailscale is not installed on this phone. Tap the red dot to get it.</string>
     <string name="remote_possible_toast">Remote access is possible.</string>
     <string name="remote_not_ready_toast">Tailscale is running on this phone, but the camera phone is not ready for remote access.</string>
     <string name="version_format">v%1$s</string>
