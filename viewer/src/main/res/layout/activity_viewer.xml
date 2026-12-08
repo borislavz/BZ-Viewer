@@ -163,7 +163,7 @@
 
             <Button
                 android:id="@+id/brightButton"
-                style="@style/ControlButton"
+                style="@style/ControlButton.Bright"
                 android:text="@string/bright" />
 
             <Button
@@ -173,7 +173,7 @@
 
             <Button
                 android:id="@+id/fullscreenButton"
-                style="@style/ControlButton"
+                style="@style/ControlButton.Rect"
                 android:text="@string/fullscreen" />
 
             <Button

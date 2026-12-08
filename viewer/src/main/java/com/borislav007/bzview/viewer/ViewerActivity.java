@@ -127,6 +127,7 @@ public class ViewerActivity extends AppCompatActivity {
     private Button cameraButton;
     private Button torchButton;
     private Button disconnectButton;
+    private Button tailscaleButton;
     private Button fullscreenButton;
     private Button brightButton;
     private boolean bright;
@@ -196,7 +197,9 @@ public class ViewerActivity extends AppCompatActivity {
         fullscreenButton.setOnClickListener(v -> setFullscreen(true));
         exitFullscreenButton.setOnClickListener(v -> setFullscreen(false));
         findViewById(R.id.exitButton).setOnClickListener(v -> finishAndRemoveTask());
-        findViewById(R.id.tailscaleButton).setOnClickListener(v -> openTailscaleInstall());
+        tailscaleButton = findViewById(R.id.tailscaleButton);
+        tailscaleButton.setOnClickListener(v -> openTailscaleInstall());
+        tailscaleButton.setEnabled(!TailscaleLink.isInstalled(this));
         brightButton = findViewById(R.id.brightButton);
         brightButton.setOnClickListener(v -> setBright(!bright));
         setBright(getPreferences().getBoolean(KEY_BRIGHT, false));
@@ -692,6 +695,10 @@ public class ViewerActivity extends AppCompatActivity {
         if (color != shownTailscaleColor) {
             shownTailscaleColor = color;
             tailscaleDot.setTextColor(color);
+        }
+        boolean missing = !TailscaleLink.isInstalled(this);
+        if (tailscaleButton.isEnabled() != missing) {
+            tailscaleButton.setEnabled(missing);
         }
     }
 

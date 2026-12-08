@@ -37,6 +37,20 @@
         <item name="strokeColor">#FFEA00</item>
     </style>
 
+    <!-- Bright: light green. -->
+    <style name="ControlButton.Bright">
+        <item name="android:textColor">#102A12</item>
+        <item name="backgroundTint">@color/bright_button_bg</item>
+        <item name="strokeColor">#66BB6A</item>
+    </style>
+
+    <!-- Full screen: a plain rectangle with a thick frame. -->
+    <style name="ControlButton.Rect">
+        <item name="cornerRadius">0dp</item>
+        <item name="strokeWidth">3dp</item>
+        <item name="strokeColor">#FFFFFF</item>
+    </style>
+
     <!-- A slim secondary button (for example the Tailscale shortcut). -->
     <style name="ControlButton.Small">
         <item name="android:layout_weight">0</item>
