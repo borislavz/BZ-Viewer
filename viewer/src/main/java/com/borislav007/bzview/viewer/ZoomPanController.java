@@ -27,6 +27,9 @@ final class ZoomPanController implements View.OnTouchListener {
     private float tx = 0f;
     private float ty = 0f;
 
+    /** The part of the picture on screen as fractions {left, top, right, bottom}; read from other threads. */
+    private volatile float[] visible = {0f, 0f, 1f, 1f};
+
     /**
      * @param view        the picture that is zoomed and panned
      * @param touchTarget a view that is NOT transformed (e.g. the parent). Touches must be read
@@ -152,5 +155,34 @@ final class ZoomPanController implements View.OnTouchListener {
         view.setScaleY(scale);
         view.setTranslationX(tx);
         view.setTranslationY(ty);
+        visible = visibleFraction(viewW, viewH, contentW, contentH);
+    }
+
+    /**
+     * Which part of the picture is on screen. The view is scaled around its center and then moved,
+     * so a screen point p shows the picture point (p - t) / scale (measured from the view center).
+     */
+    private float[] visibleFraction(float viewW, float viewH, float contentW, float contentH) {
+        if (viewW <= 0 || viewH <= 0 || contentW <= 0 || contentH <= 0) {
+            return new float[]{0f, 0f, 1f, 1f};
+        }
+        float left = (-viewW / 2f - tx) / scale;
+        float right = (viewW / 2f - tx) / scale;
+        float top = (-viewH / 2f - ty) / scale;
+        float bottom = (viewH / 2f - ty) / scale;
+        return new float[]{
+                clamp01((left + contentW / 2f) / contentW),
+                clamp01((top + contentH / 2f) / contentH),
+                clamp01((right + contentW / 2f) / contentW),
+                clamp01((bottom + contentH / 2f) / contentH)};
+    }
+
+    private static float clamp01(float v) {
+        return Math.max(0f, Math.min(1f, v));
+    }
+
+    /** The part of the picture that is on screen, as fractions {left, top, right, bottom} of the whole picture. */
+    float[] visibleArea() {
+        return visible;
     }
 }

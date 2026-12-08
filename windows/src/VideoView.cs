@@ -207,6 +207,30 @@ namespace BZView.Viewer
 
         // ---------------------------------------------------------------- zoom and pan
 
+        /// <summary>
+        /// The part of a picture (this size) that is on screen, as fractions of the whole picture.
+        /// Safe to call from the network thread.
+        /// </summary>
+        public RectangleF VisibleArea(int bmpWidth, int bmpHeight)
+        {
+            float w = Width;
+            float h = Height;
+            if (bmpWidth <= 0 || bmpHeight <= 0 || w <= 0 || h <= 0)
+            {
+                return new RectangleF(0f, 0f, 1f, 1f);
+            }
+            float fit = Math.Min(w / bmpWidth, h / bmpHeight);
+            float dw = bmpWidth * fit * scale;
+            float dh = bmpHeight * fit * scale;
+            float x = w / 2f + panX - dw / 2f;
+            float y = h / 2f + panY - dh / 2f;
+            float left = Math.Max(0f, Math.Min(1f, -x / dw));
+            float top = Math.Max(0f, Math.Min(1f, -y / dh));
+            float right = Math.Max(0f, Math.Min(1f, (w - x) / dw));
+            float bottom = Math.Max(0f, Math.Min(1f, (h - y) / dh));
+            return RectangleF.FromLTRB(left, top, right, bottom);
+        }
+
         private float FitScale(Bitmap bmp)
         {
             return Math.Min(Width / (float)bmp.Width, Height / (float)bmp.Height);

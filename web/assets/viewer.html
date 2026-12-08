@@ -326,20 +326,21 @@
   var motion = { bg: null, w: 0, h: 0, held: [], heldAt: 0, lastAt: 0 };
   var motionScratch = [document.createElement('canvas'), document.createElement('canvas')];
 
-  function motionGrid(src) {
-    var w = src.width, h = src.height, cur = src, step = 0, c;
+  /** Reduces the part (sx, sy, sw, sh) of the picture to a small grid of brightness values. */
+  function motionGrid(src, sx, sy, sw, sh) {
+    var w = sw, h = sh, cur = src, step = 0, c;
     while (w / 2 >= 80) {       // halve repeatedly: one big jump would skip pixels and add noise
       w = Math.floor(w / 2);
       h = Math.max(1, Math.floor(h / 2));
       c = motionScratch[step++ % 2];
       c.width = w; c.height = h;
-      c.getContext('2d').drawImage(cur, 0, 0, w, h);
-      cur = c;
+      c.getContext('2d').drawImage(cur, sx, sy, sw, sh, 0, 0, w, h);
+      cur = c; sx = 0; sy = 0; sw = w; sh = h;
     }
     if (cur === src) {
       c = motionScratch[0];
       c.width = w; c.height = h;
-      c.getContext('2d').drawImage(src, 0, 0);
+      c.getContext('2d').drawImage(src, sx, sy, sw, sh, 0, 0, w, h);
       cur = c;
     }
     var data = cur.getContext('2d').getImageData(0, 0, w, h).data;
@@ -377,9 +378,31 @@
     return found.slice(0, MOTION_MAX);
   }
 
-  /** Looks at the picture just drawn on the canvas; returns the regions to frame (maybe none). */
+  /** The part of the picture on screen, as fractions {l, t, r, b} of the whole picture. */
+  function visibleArea() {
+    var cw = stage.clientWidth, ch = stage.clientHeight, fs = fitSize();
+    if (!(cw > 0 && ch > 0 && fs.w > 0 && fs.h > 0)) { return { l: 0, t: 0, r: 1, b: 1 }; }
+    function f(v, size) { return clamp((v + size / 2) / size, 0, 1); }
+    return {
+      l: f((-cw / 2 - zoom.x) / zoom.s, fs.w), r: f((cw / 2 - zoom.x) / zoom.s, fs.w),
+      t: f((-ch / 2 - zoom.y) / zoom.s, fs.h), b: f((ch / 2 - zoom.y) / zoom.s, fs.h)
+    };
+  }
+
+  /*
+   * Looks at the part of the picture on screen (zoomed in, that is a smaller area seen in finer
+   * detail, and movement off screen is ignored); returns the regions to frame (maybe none).
+   */
   function detectMotion(level, nowMs) {
-    var g = motionGrid(canvas), luma = g.luma, w = g.w, h = g.h, m = motion, i;
+    var a = visibleArea(), m = motion, i;
+    var cx = Math.round(a.l * canvas.width), cy = Math.round(a.t * canvas.height);
+    var cw = Math.round(a.r * canvas.width) - cx, ch = Math.round(a.b * canvas.height) - cy;
+    if (cw < 32 || ch < 32) { m.held = []; return m.held; }
+    var sameArea = m.crop && Math.abs(m.crop.l - a.l) < 0.003 && Math.abs(m.crop.t - a.t) < 0.003
+      && Math.abs(m.crop.r - a.r) < 0.003 && Math.abs(m.crop.b - a.b) < 0.003;
+    if (!sameArea) { m.bg = null; }
+    m.crop = { l: a.l, t: a.t, r: a.r, b: a.b, x: cx, y: cy, w: cw, h: ch };
+    var g = motionGrid(canvas, cx, cy, cw, ch), luma = g.luma, w = g.w, h = g.h;
     if (!m.bg || m.w !== w || m.h !== h || nowMs - m.lastAt > 2000) {
       m.bg = Float32Array.from(luma); m.w = w; m.h = h; m.held = []; m.lastAt = nowMs;
       return m.held;
@@ -410,15 +433,15 @@
   }
 
   function drawMotion(regions) {
-    var w = canvas.width, h = canvas.height;
+    var c = motion.crop, ox = c.x, oy = c.y, w = c.w, h = c.h;
     ctx.save();
     ctx.lineWidth = Math.max(2, w / 160);
     ctx.strokeStyle = '#ffeb3b';
     ctx.fillStyle = 'rgba(255,235,59,0.14)';
     for (var i = 0; i < regions.length; i++) {
       var r = regions[i];
-      ctx.fillRect(r.l * w, r.t * h, (r.r - r.l) * w, (r.b - r.t) * h);
-      ctx.strokeRect(r.l * w, r.t * h, (r.r - r.l) * w, (r.b - r.t) * h);
+      ctx.fillRect(ox + r.l * w, oy + r.t * h, (r.r - r.l) * w, (r.b - r.t) * h);
+      ctx.strokeRect(ox + r.l * w, oy + r.t * h, (r.r - r.l) * w, (r.b - r.t) * h);
     }
     ctx.restore();
   }

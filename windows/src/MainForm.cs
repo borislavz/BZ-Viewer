@@ -54,6 +54,8 @@ namespace BZView.Viewer
         /// <summary>A <see cref="MotionLevel"/> value; Off while the motion highlight is not wanted.</summary>
         private volatile int motionLevel;
         private volatile bool motionReset;
+        /// <summary>The part of the picture the detector is watching (network thread only).</summary>
+        private RectangleF motionArea;
 
         private PairingInfo info;
         private StreamClient client;
@@ -828,9 +830,32 @@ namespace BZView.Viewer
                 motionReset = false;
                 motionDetector.Reset();
             }
+            // Only the part of the picture on screen is watched: zoomed in, that is a smaller area,
+            // looked at in finer detail, and movement off screen is ignored.
+            RectangleF visible = view.VisibleArea(bitmap.Width, bitmap.Height);
+            bool whole = visible.Left <= 0.001f && visible.Top <= 0.001f && visible.Right >= 0.999f && visible.Bottom >= 0.999f;
+            Rectangle area = whole
+                ? new Rectangle(0, 0, bitmap.Width, bitmap.Height)
+                : Rectangle.FromLTRB((int)Math.Round(visible.Left * bitmap.Width), (int)Math.Round(visible.Top * bitmap.Height),
+                    (int)Math.Round(visible.Right * bitmap.Width), (int)Math.Round(visible.Bottom * bitmap.Height));
+            if (area.Width < 32 || area.Height < 32)
+            {
+                return;
+            }
+            if (motionArea.IsEmpty || Math.Abs(visible.Left - motionArea.Left) > 0.003f || Math.Abs(visible.Top - motionArea.Top) > 0.003f
+                || Math.Abs(visible.Right - motionArea.Right) > 0.003f || Math.Abs(visible.Bottom - motionArea.Bottom) > 0.003f)
+            {
+                motionArea = visible;
+                motionDetector.Reset();
+            }
             const int gridWidth = 80;
             int w = gridWidth;
-            int h = Math.Max(1, (int)Math.Round(bitmap.Height * (double)gridWidth / bitmap.Width));
+            int h = Math.Max(1, (int)Math.Round(area.Height * (double)gridWidth / area.Width));
+            if (area.Width < gridWidth)
+            {
+                w = area.Width;
+                h = area.Height;
+            }
             int[] luma = new int[w * h];
             using (Bitmap small = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
             {
@@ -838,7 +863,7 @@ namespace BZView.Viewer
                 {
                     g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
                     g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
-                    g.DrawImage(bitmap, new Rectangle(0, 0, w, h));
+                    g.DrawImage(bitmap, new Rectangle(0, 0, w, h), area.X, area.Y, area.Width, area.Height, GraphicsUnit.Pixel);
                 }
                 System.Drawing.Imaging.BitmapData data = small.LockBits(new Rectangle(0, 0, w, h),
                     System.Drawing.Imaging.ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
@@ -860,14 +885,13 @@ namespace BZView.Viewer
                 {
                     small.UnlockBits(data);
                 }
-            }
-            List<MotionRegion> regions = motionDetector.Detect(luma, w, h, level, clock.ElapsedMilliseconds);
+            }            List<MotionRegion> regions = motionDetector.Detect(luma, w, h, level, clock.ElapsedMilliseconds);
             if (regions.Count == 0)
             {
                 return;
             }
-            float width = bitmap.Width;
-            float height = bitmap.Height;
+            float width = area.Width;
+            float height = area.Height;
             float stroke = Math.Max(2f, width / 160f);
             using (Graphics g = Graphics.FromImage(bitmap))
             using (Pen pen = new Pen(Color.FromArgb(255, 235, 59), stroke))
@@ -875,7 +899,7 @@ namespace BZView.Viewer
             {
                 foreach (MotionRegion r in regions)
                 {
-                    RectangleF box = RectangleF.FromLTRB(r.Left * width, r.Top * height, r.Right * width, r.Bottom * height);
+                    RectangleF box = RectangleF.FromLTRB(area.X + r.Left * width, area.Y + r.Top * height, area.X + r.Right * width, area.Y + r.Bottom * height);
                     g.FillRectangle(fill, box);
                     g.DrawRectangle(pen, box.X, box.Y, box.Width, box.Height);
                 }

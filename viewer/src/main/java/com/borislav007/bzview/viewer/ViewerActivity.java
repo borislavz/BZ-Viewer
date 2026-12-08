@@ -7,10 +7,12 @@ import android.content.SharedPreferences;
 import android.net.Uri;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.BitmapRegionDecoder;
 import android.graphics.Canvas;
 import android.graphics.ColorMatrix;
 import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Paint;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.os.Bundle;
 import android.os.Handler;
@@ -64,6 +66,8 @@ public class ViewerActivity extends AppCompatActivity {
     private static final String KEY_MOTION = "motion";
     /** The motion check looks at a picture about this many pixels wide. */
     private static final int MOTION_GRID_WIDTH = 80;
+    /** Smallest piece of the picture (in pixels) that is still checked for movement. */
+    private static final int MOTION_MIN_AREA = 32;
     private static final int COLOR_MOTION = 0xFFFFEB3B;
     private static final long STATUS_HIDE_DELAY_MS = 3000;
     private static final String KEY_BRIGHT_LEVEL = "brightness_level";
@@ -140,6 +144,8 @@ public class ViewerActivity extends AppCompatActivity {
     /** Null while motion highlighting is off. Set on the UI thread, read on the network thread. */
     private volatile MotionDetector.Sensitivity motionSensitivity;
     private volatile boolean motionReset;
+    /** The part of the picture the detector is currently watching (network thread only). */
+    private float[] motionArea;
     private final MotionDetector motionDetector = new MotionDetector();
     private Button exitFullscreenButton;
     private LinearLayout controlBar;
@@ -376,14 +382,31 @@ public class ViewerActivity extends AppCompatActivity {
             motionReset = false;
             motionDetector.reset();
         }
+        // Only the part of the picture on screen is watched: zoomed in, that is a smaller area,
+        // looked at in finer detail, and movement off screen is ignored.
+        float[] area = zoom.visibleArea();
+        boolean wholePicture = area[0] <= 0.001f && area[1] <= 0.001f && area[2] >= 0.999f && area[3] >= 0.999f;
+        if (!sameArea(area, motionArea)) {
+            motionArea = area;
+            motionDetector.reset();
+        }
+        int fullW = bitmap.getWidth();
+        int fullH = bitmap.getHeight();
+        int left = wholePicture ? 0 : Math.round(area[0] * fullW);
+        int top = wholePicture ? 0 : Math.round(area[1] * fullH);
+        int right = wholePicture ? fullW : Math.round(area[2] * fullW);
+        int bottom = wholePicture ? fullH : Math.round(area[3] * fullH);
+        if (right - left < MOTION_MIN_AREA || bottom - top < MOTION_MIN_AREA) {
+            return bitmap;
+        }
         // A reduced decode (the JPEG decoder averages blocks of pixels) keeps camera noise out.
         int sample = 1;
-        while (bitmap.getWidth() / (sample * 2) >= MOTION_GRID_WIDTH) {
+        while ((right - left) / (sample * 2) >= MOTION_GRID_WIDTH) {
             sample *= 2;
         }
         BitmapFactory.Options small = new BitmapFactory.Options();
         small.inSampleSize = sample;
-        Bitmap grid = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length, small);
+        Bitmap grid = decodeArea(jpeg, wholePicture, new Rect(left, top, right, bottom), small);
         if (grid == null) {
             return bitmap;
         }
@@ -399,14 +422,42 @@ public class ViewerActivity extends AppCompatActivity {
         List<MotionDetector.Region> regions =
                 motionDetector.detect(pixels, w, h, sensitivity, SystemClock.elapsedRealtime());
         if (!regions.isEmpty()) {
-            drawMotion(bitmap, regions);
-        }
-        return bitmap;
+            drawMotion(bitmap, regions, new Rect(left, top, right, bottom));
+        }        return bitmap;
     }
 
-    private static void drawMotion(Bitmap bitmap, List<MotionDetector.Region> regions) {
-        float width = bitmap.getWidth();
-        float height = bitmap.getHeight();
+    private static boolean sameArea(float[] a, float[] b) {
+        if (b == null) {
+            return false;
+        }
+        for (int i = 0; i < 4; i++) {
+            if (Math.abs(a[i] - b[i]) > 0.003f) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static Bitmap decodeArea(byte[] jpeg, boolean whole, Rect area, BitmapFactory.Options options) {
+        if (whole) {
+            return BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length, options);
+        }
+        try {
+            BitmapRegionDecoder decoder = BitmapRegionDecoder.newInstance(jpeg, 0, jpeg.length, false);
+            try {
+                return decoder.decodeRegion(area, options);
+            } finally {
+                decoder.recycle();
+            }
+        } catch (IOException | IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    /** Frames the moving areas; {@code area} is the part of the picture they were found in. */
+    private static void drawMotion(Bitmap bitmap, List<MotionDetector.Region> regions, Rect area) {
+        float width = area.width();
+        float height = area.height();
         float stroke = Math.max(2f, width / 160f);
         Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
         line.setStyle(Paint.Style.STROKE);
@@ -418,7 +469,8 @@ public class ViewerActivity extends AppCompatActivity {
         fill.setAlpha(36);
         Canvas canvas = new Canvas(bitmap);
         for (MotionDetector.Region r : regions) {
-            RectF box = new RectF(r.left * width, r.top * height, r.right * width, r.bottom * height);
+            RectF box = new RectF(area.left + r.left * width, area.top + r.top * height,
+                    area.left + r.right * width, area.top + r.bottom * height);
             canvas.drawRect(box, fill);
             canvas.drawRect(box, line);
         }
@@ -428,6 +480,13 @@ public class ViewerActivity extends AppCompatActivity {
     private void showMotionIcon(int icon, int description) {
         ((com.google.android.material.button.MaterialButton) motionButton).setIcon(getDrawable(icon));
         motionButton.setContentDescription(getString(description));
+        // Green while detection is off, the usual blue while it is on.
+        ((com.google.android.material.button.MaterialButton) motionButton).setBackgroundTintList(
+                motionLevel == 0
+                        ? new android.content.res.ColorStateList(
+                                new int[][]{{android.R.attr.state_pressed}, {}},
+                                new int[]{0xFF2E7D32, 0xFF388E3C})
+                        : getColorStateList(R.color.control_button_bg));
     }
 
     private void setMotionLevel(int level) {
